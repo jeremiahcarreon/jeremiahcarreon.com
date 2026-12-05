@@ -93,13 +93,15 @@ On `main`, after a merge.
 6. Compare that version with the package on the real domain, file by file. Cloudflare lets a request ask for one version by header. The other checks join this step as they are built.
 7. Send that version all the traffic, and compare the live site with the package again.
 8. If anything from step 5 on fails, give the old version all the traffic back and fail the run.
-9. Run every command the verify page prints, exactly as printed, against the live site. They run on a clean machine: one container with the five tools the page names, a plain user, and no login. If one fails, the run goes red and the new version stays live. Step 7 has already compared every file.
+9. Run every command the verify page and the home page print, exactly as printed, against the live site. They run on a clean machine: one container with the five tools the page names, a plain user, and no login. If one fails, the run goes red and the new version stays live. Step 7 has already compared every file.
 
 A version reaches visitors only after it matched the package on the real domain.
 
 Step 9 is a job of its own, with no Cloudflare token. GitHub allows 60 calls an hour to its API from one address with no login, and its runners share addresses. So when GitHub refuses a command three times for want of a login, the clean machine is given the run's own read-only token, for GitHub's API alone and for one try. The log says which commands needed it. Decision record 28 has the rest.
 
-One part of this plan is not built yet. The check results will go up as one more file, for the inspection stamp. And step 9 does not cover the text card yet, because the home page does not print its command yet.
+One part of this plan is not built yet. The check results will go up as one more file, for the inspection stamp.
+
+The home page prints `curl https://jeremiahcarreon.com`, and step 9 runs it and compares its output with the card on the page. That command prints the card only once the Cloudflare rule in the table above is live. The rule is not built yet, so until then that one step fails. Decision record 33 has the rest.
 
 After the first deploy, nothing ships from a laptop. The Cloudflare token lives in a GitHub environment that only `main` can use, so a pull request can't read it. Only the last step of the deploy job is handed it. That job's log is public, and Cloudflare's tool can print my account's email address. So nothing that tool prints reaches the log before email addresses, the token, and the account's ID are taken out.
 
