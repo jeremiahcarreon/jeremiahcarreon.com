@@ -2,6 +2,8 @@
 
 Status: accepted in Phase 0.
 
+Note, 5 December 2026: the script compares the live forwarding rule with a secret of the job, and stores no hash of the address. [Record 39](0039-mail-for-the-public-address-goes-to-an-inbox-named-only-in-a-secret.md) has it. Where this record says the script compares a hash, it describes the plan as it stood when it was written.
+
 ## Context
 
 I want no dashboard-only settings. The usual tool for that is Terraform.

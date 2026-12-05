@@ -64,22 +64,32 @@ export async function runZoneCommand(input: CommandInput): Promise<number> {
     return 2;
   }
 
+  // Where the site's mail goes. A secret that is not there reaches a job
+  // as an empty value.
+  const mailTo = env.MAIL_FORWARD_TO ?? "";
+  // The site's one public address may be printed. It is on every page.
+  const shown = read.wanted.mail?.address;
+  const PLACE = "THE-SITES-PUBLIC-ADDRESS";
+
   return checkZone({
     wanted: read.wanted,
     mode,
     call: cloudflareApi(token, zoneId, input.fetchIt),
     wait: input.wait,
-    // The log is public. The token and the zone's ID never reach it, even
-    // when Cloudflare's own words hold them.
+    mailTo,
+    // The log is public. The token, the zone's ID, and the forwarding
+    // address never reach it, even when Cloudflare's own words hold them.
+    // No other email address does either, but for the site's own.
     say: (line) => {
-      input.say(
-        hideAddresses(
-          hideValues(line, {
-            "the Cloudflare token": token,
-            "the zone ID": zoneId,
-          }),
-        ),
-      );
+      const hidden = hideValues(line, {
+        "the Cloudflare token": token,
+        "the zone ID": zoneId,
+        "the forwarding address": mailTo,
+      });
+      const kept =
+        shown === undefined ? hidden : hidden.split(shown).join(PLACE);
+      const safe = hideAddresses(kept);
+      input.say(shown === undefined ? safe : safe.split(PLACE).join(shown));
     },
   });
 }
