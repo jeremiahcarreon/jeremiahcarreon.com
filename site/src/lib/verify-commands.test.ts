@@ -50,6 +50,8 @@ interface Answer {
   headers?: Record<string, string>;
   /** The body, in base64. */
   body?: string;
+  /** What a caller that does not ask for HTML gets instead, in base64. */
+  plain?: string;
   location?: string;
 }
 
@@ -229,6 +231,11 @@ function scene(): Scene {
       };
     }
   }
+  // The front door. Cloudflare's rule gives a plain curl the text card
+  // there, and the page only to a caller that asks for HTML.
+  const card = files.get("card.txt");
+  if (card === undefined) throw new Error("The test's site has no card.");
+  answers[`${SITE}/`] = { ...answers[`${SITE}/`], plain: body(card) };
   // GitHub: the release's two files, behind the redirect GitHub puts in
   // front of every release file.
   const release = `${REPO}/releases/download/site-${commit}`;
@@ -360,6 +367,16 @@ function asked(at: Scene): string[] {
     .split("\n")
     .filter((line) => line !== "")
     .map((line) => (JSON.parse(line) as { url: string }).url);
+}
+
+/** Every request a scene's commands made: the address, and the headers sent. */
+function requests(at: Scene): { url: string; headers: string[] }[] {
+  const log = join(at.folder, "asked.jsonl");
+  if (!existsSync(log)) return [];
+  return readFileSync(log, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line) as { url: string; headers: string[] });
 }
 
 /** Puts the package in the work folder, the way the build check leaves it. */
@@ -696,6 +713,62 @@ describe("live files, when something is wrong", () => {
     const at = withPackage(scene());
     expect(run(at, "live-files").out).toEqual([expected]);
     expect(run(at, "live-files").out).toEqual([expected]);
+  });
+});
+
+// Cloudflare's rule answers a plain curl at the site's front door with
+// the text card. The page is still there for a caller that asks for HTML.
+describe("the front door, which gives a plain curl the text card", () => {
+  const expected = "Every file in the package is what the site serves.";
+  const ASK = " -H 'Accept: text/html'";
+  const cardText = () => builtFiles().get("card.txt")?.toString() ?? "";
+
+  test("the stand-in plays the rule: a plain curl gets the card, and one that asks for HTML gets the page", () => {
+    const at = scene();
+    const plain = runText(at, `curl -fsS ${SITE}/`, "sh");
+    expect(`${plain.out.join("\n")}\n`).toBe(cardText());
+    const asking = runText(
+      at,
+      `curl -fsS -H 'Accept: text/html' ${SITE}/`,
+      "sh",
+    );
+    expect(asking.out.join("\n")).toContain("<title>Home</title>");
+    // A wish for something else than HTML still gets the card.
+    const text = runText(
+      at,
+      `curl -fsS -H 'Accept: text/plain' ${SITE}/`,
+      "sh",
+    );
+    expect(`${text.out.join("\n")}\n`).toBe(cardText());
+    // Only the front door has the rule.
+    const other = runText(at, `curl -fsS ${SITE}/short`, "sh");
+    expect(other.out.join("\n")).toContain("<title>Short</title>");
+  });
+
+  test("the live files command asks for HTML with every request, so the front door gives it the page", () => {
+    const at = withPackage(scene());
+    expect(run(at, "live-files").out).toEqual([expected]);
+    const made = requests(at);
+    expect(made.map((request) => request.url)).toContain(`${SITE}/`);
+    expect(made.length).toBeGreaterThan(5);
+    for (const request of made) {
+      expect(request.headers, request.url).toEqual(["Accept: text/html"]);
+    }
+  });
+
+  test("without that, the command would call the home page different, and no other file", () => {
+    const at = withPackage(scene());
+    const command = checkOf(at, "live-files").command;
+    expect(command.split(ASK)).toHaveLength(2);
+    const bare = runText(at, command.replace(ASK, ""), "sh");
+    expect(bare.out).toEqual(["DIFFERENT: /"]);
+  });
+
+  test("no other command asks the front door for anything", () => {
+    const at = scene();
+    for (const id of IDS.filter((one) => one !== "live-files")) run(at, id);
+    expect(asked(at).length).toBeGreaterThan(5);
+    expect(asked(at)).not.toContain(`${SITE}/`);
   });
 });
 

@@ -93,13 +93,15 @@ On `main`, after a merge.
 6. Compare that version with the package on the real domain, file by file. Cloudflare lets a request ask for one version by header. The other checks join this step as they are built.
 7. Send that version all the traffic, and compare the live site with the package again.
 8. If anything from step 5 on fails, give the old version all the traffic back and fail the run.
-9. Run every command the verify page prints, exactly as printed, against the live site. They run on a clean machine: one container with the five tools the page names, a plain user, and no login. If one fails, the run goes red and the new version stays live. Step 7 has already compared every file.
+9. Run every command the verify page, the home page, and the privacy note print, exactly as printed, against the live site. They run on a clean machine: one container with the five tools the page names, a plain user, and no login. If one fails, the run goes red and the new version stays live. Step 7 has already compared every file.
 
 A version reaches visitors only after it matched the package on the real domain.
 
 Step 9 is a job of its own, with no Cloudflare token. GitHub allows 60 calls an hour to its API from one address with no login, and its runners share addresses. So when GitHub refuses a command three times for want of a login, the clean machine is given the run's own read-only token, for GitHub's API alone and for one try. The log says which commands needed it. Decision record 28 has the rest.
 
-One part of this plan is not built yet. The check results will go up as one more file, for the inspection stamp. And step 9 does not cover the text card yet, because the home page does not print its command yet.
+One part of this plan is not built yet. The check results will go up as one more file, for the inspection stamp.
+
+The home page prints `curl https://jeremiahcarreon.com`, and step 9 runs it and compares its output with the card on the page. That command prints the card only once the Cloudflare rule in the table above is live. The rule is not built yet, so until then that one step fails. Decision record 33 has the rest.
 
 After the first deploy, nothing ships from a laptop. The Cloudflare token lives in a GitHub environment that only `main` can use, so a pull request can't read it. Only the last step of the deploy job is handed it. That job's log is public, and Cloudflare's tool can print my account's email address. So nothing that tool prints reaches the log before email addresses, the token, and the account's ID are taken out.
 
@@ -118,7 +120,7 @@ A daily job asks GitHub two things. Does each environment that holds a token sti
 
 These are the page's own words. `site/src/lib/verify-info.ts` holds them, with the command for each check.
 
-Each check is a command, printed on the page as plain sh. The commands use `curl`, `jq`, `tar`, `ssh-keygen`, and `gh`, and none needs a login. The tests run each one exactly as printed, in sh, bash, and zsh, with a stand-in for the network. All six together make four calls to GitHub's API, and GitHub allows 60 an hour without a login. Decision record 27 has the rest.
+Each check is a command, printed on the page as plain sh. The commands use `curl`, `jq`, `tar`, `ssh-keygen`, and `gh`, and none needs a login. The tests run each one exactly as printed, in sh, bash, and zsh, with a stand-in for the network. All six together make four calls to GitHub's API, and GitHub allows 60 an hour without a login. The live files command asks for HTML with every request, so at the site's front door it gets the page and not the text card. The tests' stand-in plays that rule. Decision record 27 has the rest.
 
 After every deploy, a job runs each command exactly as printed against the real site, on a clean machine with no login. That is step 9 under "From commit to live". A second job runs the same commands every day, so a change between deploys shows within a day. Decision record 32 has the rest.
 
@@ -200,6 +202,10 @@ Mail:
 - The page doesn't send it when the browser asks not to be tracked.
 - A tool request is counted inside the Worker: which tool, which language, which clouds, and whether a script, a page, or a tarball was asked for. The site can't know whether anyone ran the script, and it doesn't try to find out. The name someone picks is never stored.
 - With JavaScript off, a visit isn't counted. The page still reads the same.
+
+None of this is built yet. Until it is, the site counts nothing, and the privacy note at `/privacy` says so. Each sentence of that note has a test that runs on every page. Decision record 35 has the rest.
+
+Those tests run where the site is built. On the live site Cloudflare could add a cookie, or a header that tells a browser where to send reports, and no comparison of files would see it. So the note prints one command that asks the live site for each page and fails on such a header. Step 9 under "From commit to live" runs it, and so does the daily run. Decision record 36 has the rest.
 
 ## Done by hand, once
 
