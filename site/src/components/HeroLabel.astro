@@ -2,6 +2,7 @@
 // The hero is one shipping label. Each zone holds one kind of fact.
 import { profile } from "../data/profile";
 import BuildStrip from "./BuildStrip.astro";
+import RunZone from "./RunZone.astro";
 ---
 
 <section class="label hero" aria-labelledby="name">
@@ -39,5 +40,6 @@ import BuildStrip from "./BuildStrip.astro";
     <p class="fl">Summary</p>
     <p class="lede">{profile.summary}</p>
   </div>
+  <RunZone />
   <BuildStrip />
 </section>

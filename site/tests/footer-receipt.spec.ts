@@ -338,6 +338,7 @@ test.describe("the words next to the receipt", () => {
       "How this was built",
       "GitHub",
       "LinkedIn",
+      "Privacy",
       "Short version",
     ]);
     const hrefs = await links.evaluateAll((found) =>
@@ -349,6 +350,7 @@ test.describe("the words next to the receipt", () => {
       "/how-this-was-built",
       "https://github.com/jeremiahcarreon",
       "https://www.linkedin.com/in/jeremiah-carreon",
+      "/privacy",
       "/short",
     ]);
     for (const href of hrefs.filter((link) => link.startsWith("/"))) {
@@ -362,7 +364,7 @@ test.describe("the words next to the receipt", () => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/");
     const links = await foot(page).getByRole("list").getByRole("link").all();
-    expect(links).toHaveLength(6);
+    expect(links).toHaveLength(7);
     for (const link of links) {
       expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     }
