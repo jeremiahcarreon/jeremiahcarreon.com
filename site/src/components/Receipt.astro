@@ -2,8 +2,11 @@
 // The build receipt at the foot of a page: a small label with the facts
 // of this build, and a few words on what they are.
 //
-// Every value on the label is measured when the site is built. See
-// lib/build-info.ts. A value that isn't known has no field.
+// Every value on the label is measured. Most are measured when the site
+// is built. See lib/build-info.ts. Two are measured in the browser, by
+// the small script at the foot of this file: how much the browser
+// downloaded for the page, and which Cloudflare location answered. See
+// lib/receipt-live.ts. A value that isn't known has no field.
 import { nav } from "../data/nav";
 import { profile } from "../data/profile";
 import { build } from "../lib/build";
@@ -21,6 +24,7 @@ const links = [
   ...nav,
   { href: profile.github, text: "GitHub" },
   { href: profile.linkedin, text: "LinkedIn" },
+  { href: "/privacy", text: "Privacy" },
   { href: "/short", text: "Short version" },
 ];
 ---
@@ -64,6 +68,20 @@ const links = [
         </p>
       </div>
     )}
+    {/* Filled in by the script below. Each stays off the label until its
+        value is measured, and with JavaScript off they never show. */}
+    <div class="live" data-live hidden>
+      <div class="zone" data-live-field="weight" hidden>
+        <p class="fl">Weight</p>
+        <p class="v" data-live-value />
+        <p class="n">What your browser downloaded for this page.</p>
+      </div>
+      <div class="zone" data-live-field="routing" hidden>
+        <p class="fl">Routing</p>
+        <p class="v" data-live-value />
+        <p class="n">The Cloudflare location that answered.</p>
+      </div>
+    </div>
     <div class="zone tracking">
       <p class="fl">Tracking number (commit)</p>
       <Barcode height={48} />
@@ -92,9 +110,11 @@ const links = [
   <div class="about">
     <h2 id="receipt">Build receipt</h2>
     <p>
-      Every field on this label is measured when the site is built. The tracking
-      number is the commit this page was built from. The QR code opens the
-      verify page, where six checks each come with a command you can run.
+      Every field on this label is measured. Most are measured when the site is
+      built. The tracking number is the commit this page was built from. The QR
+      code opens the verify page, where six checks each come with a command you
+      can run. With JavaScript on, your browser adds two more: how much it
+      downloaded for this page, and which Cloudflare location answered.
     </p>
     <p>
       An AI coding agent writes most of the code. I set the direction and
@@ -109,6 +129,7 @@ const links = [
         </li>
       ))}
     </ul>
+    <p class="small">No cookies. No third-party requests.</p>
   </div>
 </div>
 
@@ -133,6 +154,35 @@ const links = [
   .origin,
   .tracking {
     grid-column: 1 / -1;
+  }
+
+  /* The two fields the browser measures share one row, under the ship
+     date. The row is a small label of its own: the gap between its zones
+     is the rule. With one field alone, that one takes the whole row. */
+  .live {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    column-gap: var(--mid);
+    background: var(--ink);
+  }
+
+  /* The hidden attribute has to win over the grid above. A zone has no
+     layout rule of its own, so the browser's own rule hides it. */
+  .live[hidden] {
+    display: none;
+  }
+
+  .live .v {
+    font: 800 24px/1.1 var(--sans);
+    font-stretch: 66%;
+  }
+
+  .n {
+    font-size: 13px;
+    color: var(--carbon);
+    margin-top: 4px;
   }
 
   /* The QR code stands next to the ship date and the CI run. With no CI
@@ -233,6 +283,13 @@ const links = [
     border-bottom: 1px solid var(--ink);
   }
 
+  /* The privacy note in five words. The link next to it has the rest. */
+  .small {
+    margin-top: 14px;
+    font-size: 15px;
+    color: var(--carbon);
+  }
+
   @media (max-width: 1023px) {
     .foot-in {
       grid-template-columns: 1fr;
@@ -258,3 +315,64 @@ const links = [
     }
   }
 </style>
+
+<script>
+  // Fills in the two fields of the receipt that only a browser can
+  // measure. It reads what the browser already recorded, and asks this
+  // site once more for this page's own headers. It sends nothing else,
+  // and it keeps nothing.
+  import {
+    ownAddress,
+    routingOf,
+    showWeight,
+    weightOf,
+  } from "../lib/receipt-live";
+
+  /** Puts a measured value on the label and lets its field show. */
+  function show(field: string, value: string): void {
+    for (const zone of document.querySelectorAll(
+      `[data-live-field="${field}"]`,
+    )) {
+      const place = zone.querySelector("[data-live-value]");
+      if (place === null) continue;
+      place.textContent = value;
+      zone.removeAttribute("hidden");
+      zone.closest("[data-live]")?.removeAttribute("hidden");
+    }
+  }
+
+  // The weight: what the browser took to fetch the page and its files.
+  function weigh(): void {
+    const files = [
+      ...performance.getEntriesByType("navigation"),
+      ...performance.getEntriesByType("resource"),
+    ].filter((entry) => entry instanceof PerformanceResourceTiming);
+    const weight = weightOf(files);
+    if (weight !== undefined) show("weight", showWeight(weight));
+  }
+
+  // The routing: Cloudflare names the location that answered in a header
+  // of its answer. A page can't read the headers it came with, so it asks
+  // for them once more, at its own address on this site.
+  function route(): void {
+    const address = ownAddress(location);
+    if (address === undefined) return;
+    fetch(address, { method: "HEAD" })
+      .then((answer) => {
+        const routing = routingOf(answer.headers.get("cf-ray"));
+        if (routing !== undefined) show("routing", routing);
+      })
+      .catch(() => {
+        // With no answer the field stays off the label.
+      });
+  }
+
+  // Both wait until the page and its files are in. The weight comes
+  // first, so the one request this script makes is not part of it.
+  function measure(): void {
+    weigh();
+    route();
+  }
+  if (document.readyState === "complete") measure();
+  else addEventListener("load", measure, { once: true });
+</script>

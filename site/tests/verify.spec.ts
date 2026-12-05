@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expectOnlyTheReceiptScript } from "./one-script";
 import {
   describeChecks,
   keyFacts,
@@ -277,6 +278,29 @@ test.describe("the six checks on the page", () => {
   });
 });
 
+test.describe("the hint under the live files check", () => {
+  const WHY =
+    "Each request asks for HTML, because a plain curl at this site's front door gets the text card.";
+
+  test("says why each request asks for HTML, wherever the command is printed", async ({
+    page,
+  }) => {
+    await open(page);
+    const part = page.locator("section.part", {
+      has: page.getByRole("heading", { name: "Live files" }),
+    });
+    await expect(part).toHaveCount(1);
+    const printed = checks.find((check) => check.id === "live-files");
+    if (printed?.command === undefined) {
+      // A copy that is not from the main line prints no command here.
+      await expect(part.getByText(WHY)).toHaveCount(0);
+      return;
+    }
+    expect(printed.command).toContain("-H 'Accept: text/html'");
+    await expect(part.getByText(WHY)).toBeVisible();
+  });
+});
+
 // After each deploy, a job reads this page's commands out of its HTML and
 // runs them. tools/printed-commands.ts is what reads them. This holds the
 // page and that tool together.
@@ -455,7 +479,7 @@ test.describe("the verify page on any screen", () => {
     });
   }
 
-  test("ships no JavaScript and no inline styles, and uses the site's fonts", async ({
+  test("ships one script, the build receipt's, no inline styles, and uses the site's fonts", async ({
     page,
   }) => {
     const scripts: string[] = [];
@@ -464,8 +488,9 @@ test.describe("the verify page on any screen", () => {
     });
     await open(page);
     await page.evaluate(() => document.fonts.ready);
-    expect(scripts).toEqual([]);
-    expect(await page.locator("script").count()).toBe(0);
+    await page.waitForLoadState("networkidle");
+    expect(scripts).toHaveLength(1);
+    await expectOnlyTheReceiptScript(page);
     expect(await page.locator("style").count()).toBe(0);
     expect(await page.locator("[style]").count()).toBe(0);
     const loaded = await page.evaluate(() =>

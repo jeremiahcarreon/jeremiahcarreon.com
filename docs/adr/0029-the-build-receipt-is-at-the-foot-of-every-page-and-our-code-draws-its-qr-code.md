@@ -2,6 +2,8 @@
 
 Status: proposed with the pull request that adds it. Its number is 29 because records 20 to 28 are in pull requests 37, 40, 42, 43, 44, 45, 47, 48, and 49.
 
+Note, 5 December 2026: the page's weight and the Cloudflare location are on the label now. The site's one script fills them in. The inspection stamp is still not built. [Record 37](0037-the-sites-one-script-fills-in-two-fields-of-the-build-receipt.md) has it.
+
 ## Context
 
 The brief asks for a build receipt in the footer of every page. Every page has to show the commit it was built from and the build time. The design plan draws the receipt as a small shipping label with a QR code, and says every barcode on the site must scan.

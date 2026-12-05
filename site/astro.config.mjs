@@ -10,4 +10,11 @@ export default defineConfig({
     // Policy can then allow styles from this site and nothing else.
     inlineStylesheets: "never",
   },
+  vite: {
+    build: {
+      // A script goes in a file too, however small. The policy allows
+      // scripts from this site's own files, and nothing inline.
+      assetsInlineLimit: 0,
+    },
+  },
 });

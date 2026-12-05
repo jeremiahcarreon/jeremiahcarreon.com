@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { expectOnlyTheReceiptScript } from "./one-script";
 
 // The resume has one source: data/resume.json. These tests read that file
 // and hold each format to it, so a format can't drop or change a word.
@@ -303,12 +304,12 @@ test.describe("the resume page", () => {
     });
   }
 
-  test("ships no JavaScript and no inline styles, and uses the site's fonts", async ({
+  test("ships one script, the build receipt's, no inline styles, and uses the site's fonts", async ({
     page,
   }) => {
     const response = await page.goto("/resume");
     expect(response?.status()).toBe(200);
-    expect(await page.locator("script").count()).toBe(0);
+    await expectOnlyTheReceiptScript(page);
     expect(await page.locator("style").count()).toBe(0);
     expect(await page.locator("[style]").count()).toBe(0);
     await page.evaluate(() => document.fonts.ready);

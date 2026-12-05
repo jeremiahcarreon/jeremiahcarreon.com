@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { expectOnlyTheReceiptScript } from "./one-script";
 
 const site = "https://jeremiahcarreon.com";
 
@@ -183,9 +184,11 @@ test.describe("an address that doesn't exist", () => {
     });
   }
 
-  test("ships no JavaScript and no inline styles", async ({ page }) => {
+  test("ships one script, the build receipt's, and no inline styles", async ({
+    page,
+  }) => {
     await page.goto("/no-such-page");
-    expect(await page.locator("script").count()).toBe(0);
+    await expectOnlyTheReceiptScript(page);
     expect(await page.locator("style").count()).toBe(0);
     expect(await page.locator("[style]").count()).toBe(0);
   });
