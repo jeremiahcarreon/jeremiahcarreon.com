@@ -262,3 +262,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node tools/run-printed-commands.ts https://jeremiahcarreon.com/verify 6
+
+      # The home page prints one command. It asks GitHub nothing, so this
+      # step is handed no token.
+      - name: Run the command the home page prints, and compare what it prints
+        run: node tools/run-printed-commands.ts https://jeremiahcarreon.com/ 1

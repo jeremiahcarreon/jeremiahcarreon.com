@@ -103,7 +103,8 @@ const scanner = `https://developer.mozilla.org/en-US/observatory/analyze?host=${
             {check.id === "live-files" && (
               <p class="hint">
                 This one unpacks the package that check 2 fetched, so run that
-                one first.
+                one first. Each request asks for HTML, because a plain curl at
+                this site's front door gets the text card.
               </p>
             )}
             <div class="block" role="group" aria-labelledby={`run-${check.id}`}>
