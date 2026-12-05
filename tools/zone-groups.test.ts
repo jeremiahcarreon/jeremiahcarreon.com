@@ -62,7 +62,7 @@ const refused = (status: number, code: number, message: string): Answer => ({
   body: { success: false, errors: [{ code, message }], messages: [] },
 });
 
-type Method = "GET" | "PATCH" | "PUT";
+type Method = "GET" | "PATCH" | "PUT" | "POST";
 
 /** A stand-in for one zone at Cloudflare, with its two groups. */
 class Zone {
