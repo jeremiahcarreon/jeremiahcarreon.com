@@ -1,6 +1,7 @@
 packages:
   - site
   - tools
+  - mcp
 
 # No package may run a script of its own when it is installed. These two
 # ask to, and both are refused. Each works without its script.

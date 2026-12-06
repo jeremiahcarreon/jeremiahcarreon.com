@@ -1,0 +1,13 @@
+// The MCP server's own Worker, apart from the site's. It has no
+// bindings: no storage, no secrets, and nothing to log in with.
+{
+  "name": "jeremiahcarreon-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-19",
+  "routes": [{ "pattern": "mcp.jeremiahcarreon.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // Nothing a visitor sends is kept in logs at Cloudflare.
+  "observability": { "enabled": false },
+  "dependencies_instrumentation": { "enabled": false },
+}

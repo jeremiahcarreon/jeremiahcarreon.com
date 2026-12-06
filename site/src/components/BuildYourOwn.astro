@@ -1,0 +1,85 @@
+---
+// Build your own: the MCP server on this domain, and a first prompt to
+// hand to Claude or any agent that can use one. No command is printed:
+// every command the site prints has to run in CI. The stage page shows
+// it under the jobs list when the switch buildYourOwn is on.
+const server = "https://mcp.jeremiahcarreon.com/mcp";
+const prompt = `Use the MCP server at ${server}. Call its build_prior_authorization tool with step 1, then walk me through building my own prior authorization flow, one step at a time.`;
+---
+
+<section class="own" aria-labelledby="own-title">
+  <h2 id="own-title" class="own-title">
+    Build your own
+  </h2>
+  <div class="own-main">
+    <p>
+      Hand this to Claude, or to any agent that can use an MCP server. The
+      server walks you through it one step at a time: your EHR, its API, a key
+      you save on your own machine, one test patient, your earlier letters, and
+      the size of the job. Then it gives a plan with my defaults.
+    </p>
+    <p class="quiet">
+      It has no login, keeps nothing, and never asks for a key or patient data.
+    </p>
+    <p class="fl">The server</p>
+    <p class="box">
+      <code>{server}</code>
+    </p>
+    <p class="fl">A first prompt</p>
+    <p class="box">
+      <code data-prompt>{prompt}</code>
+    </p>
+  </div>
+</section>
+
+<style>
+  .own {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px 56px;
+    margin-top: 48px;
+    padding: 36px 0 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .own-title {
+    flex: 0 1 240px;
+    margin: 0;
+    font-size: 20px;
+    font-weight: 800;
+  }
+
+  .own-main {
+    flex: 1 1 480px;
+    min-width: 0;
+    color: #dce2f0;
+    font-size: 17px;
+    line-height: 1.55;
+  }
+
+  .own-main p {
+    margin: 0 0 12px;
+  }
+
+  .own-main .quiet {
+    color: var(--quiet);
+    font-size: 15px;
+  }
+
+  .own-main .fl {
+    margin: 20px 0 8px;
+  }
+
+  .box {
+    padding: 12px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--panel);
+  }
+
+  .box code {
+    color: var(--ink);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+</style>

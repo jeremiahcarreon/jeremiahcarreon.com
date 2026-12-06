@@ -8,6 +8,8 @@
 // no scene yet says so, and never shows an empty stage.
 import { buildGroups, type BuildItem } from "../data/build-items";
 import { profile } from "../data/profile";
+import { isOn } from "../switches";
+import BuildYourOwn from "./BuildYourOwn.astro";
 import PriorAuthScene from "./PriorAuthScene.astro";
 
 interface Props {
@@ -86,6 +88,8 @@ const LEAD = "Pick a job. Press play. Watch it run.";
       </div>
     ))}
   </nav>
+
+  {isOn("buildYourOwn") && <BuildYourOwn />}
 
   <section class="about" id="about" aria-labelledby="about-title">
     <h2 id="about-title" class="hidden-heading">
