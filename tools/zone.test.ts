@@ -575,3 +575,145 @@ describe("reading the file of wanted settings", () => {
     });
   });
 });
+
+// Seen on the live zone on 6 December 2026: GET /settings/transformations
+// answers with the id image_resizing, and the value off. Cloudflare's
+// reference names the setting transformations. So the tool takes an
+// answer under that one older name, for that one setting, and no other.
+describe("a setting that Cloudflare answers under an older name", () => {
+  const media: Wanted = {
+    zone: ZONE,
+    settings: [
+      { id: "transformations", value: "off", why: "It serves changed media." },
+      { id: "nel", value: { enabled: false }, why: "It names another host." },
+    ],
+  };
+  const answersAs = (zone: Zone, value: () => unknown) => {
+    zone.instead = (method, path) =>
+      path === "/settings/transformations"
+        ? ok({ id: "image_resizing", value: value(), editable: true })
+        : undefined;
+  };
+
+  test("transformations, answered as image_resizing: it is read, and it holds", async () => {
+    const zone = new Zone();
+    answersAs(zone, () => "off");
+    expect(await checkZone(input(zone, { wanted: media }))).toBe(0);
+    expect(zone.said).toEqual([
+      `The zone is ${ZONE}.`,
+      'ok       transformations is "off"',
+      'ok       nel is {"enabled":false}',
+      "All 2 settings are as the file says.",
+    ]);
+  });
+
+  test("transformations, answered as image_resizing and on: a report says it differs", async () => {
+    const zone = new Zone();
+    answersAs(zone, () => "on");
+    expect(await checkZone(input(zone, { wanted: media }))).toBe(1);
+    expect(zone.said[1]).toBe(
+      'DIFFERS  transformations is "on". It should be "off". It serves changed media.',
+    );
+  });
+
+  test("an apply changes it at its own address, and trusts an answer under the older name", async () => {
+    const zone = new Zone();
+    let live = "on";
+    zone.instead = (method, path) => {
+      if (path !== "/settings/transformations") return undefined;
+      if (method === "PATCH") live = "off";
+      return ok({ id: "image_resizing", value: live, editable: true });
+    };
+    expect(await checkZone(input(zone, { wanted: media, mode: "apply" }))).toBe(
+      0,
+    );
+    expect(zone.changes()).toEqual([
+      'PATCH /settings/transformations {"value":"off"}',
+    ]);
+    expect(zone.said[1]).toBe(
+      'CHANGED  transformations was "on". It is now "off".',
+    );
+  });
+
+  test.each([
+    ["nel, answered as image_resizing", "/settings/nel", "image_resizing"],
+    [
+      "transformations, answered as polish",
+      "/settings/transformations",
+      "polish",
+    ],
+    [
+      "transformations, answered as transformations_allowed_origins",
+      "/settings/transformations",
+      "transformations_allowed_origins",
+    ],
+  ])("%s: not trusted", async (_label, asked, answered) => {
+    const zone = new Zone();
+    zone.settings.set("transformations", { value: "off" });
+    zone.instead = (_method, path) =>
+      path === asked ? ok({ id: answered, value: "off" }) : undefined;
+    expect(await checkZone(input(zone, { wanted: media }))).toBe(2);
+  });
+
+  test("the older name works one way only: image_resizing, answered as transformations, is not trusted", async () => {
+    const zone = new Zone();
+    const wanted: Wanted = {
+      zone: ZONE,
+      settings: [{ id: "image_resizing", value: "off", why: "It resizes." }],
+    };
+    zone.instead = (_method, path) =>
+      path === "/settings/image_resizing"
+        ? ok({ id: "transformations", value: "off" })
+        : undefined;
+    expect(await checkZone(input(zone, { wanted }))).toBe(2);
+  });
+
+  test("a change answered under another name than the setting's own or its older one is not trusted", async () => {
+    const zone = new Zone();
+    zone.settings.set("transformations", { value: "on" });
+    zone.instead = (method, path) =>
+      method === "PATCH" && path === "/settings/transformations"
+        ? ok({ id: "polish", value: "off" })
+        : undefined;
+    expect(await checkZone(input(zone, { wanted: media, mode: "apply" }))).toBe(
+      1,
+    );
+    expect(zone.said[1]).toBe(
+      'DIFFERS  transformations is "on". It should be "off". The change was not made. Cloudflare answered for another setting, "polish".',
+    );
+  });
+});
+
+// Routine. On the live zone the line said only "answered with the status
+// 200", which did not say what was wrong.
+describe("the line for an answer about another setting", () => {
+  test("it names the setting Cloudflare answered for", async () => {
+    const zone = new Zone();
+    zone.instead = (_method, path) =>
+      path === "/settings/nel"
+        ? ok({ id: "email_obfuscation", value: { enabled: false } })
+        : undefined;
+    await checkZone(input(zone));
+    expect(zone.said[3]).toBe(
+      'UNKNOWN  nel could not be read. Cloudflare answered for another setting, "email_obfuscation".',
+    );
+  });
+
+  test.each([
+    ["a name that is not plain", "Not A Name; jane.doe@example.com"],
+    ["no name", undefined],
+    ["a name that is no text", 7],
+  ])("%s: the name is not printed", async (_label, id) => {
+    const zone = new Zone();
+    zone.instead = (_method, path) =>
+      path === "/settings/nel"
+        ? ok({ id, value: { enabled: false } })
+        : undefined;
+    await checkZone(input(zone));
+    expect(zone.said[3]).toBe(
+      id === undefined
+        ? "UNKNOWN  nel could not be read. Cloudflare's answer does not say which setting it is."
+        : "UNKNOWN  nel could not be read. Cloudflare answered for another setting.",
+    );
+  });
+});

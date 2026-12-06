@@ -2,6 +2,8 @@
 
 Status: proposed with the pull request that adds it. It is the second part of record 5, after record 24.
 
+Note, 6 December 2026: on the live zone, the clean-up of addresses could not be read. Cloudflare answered with the status 403 and "Authentication error" (code 10000), to a token with Bot Management, and to one with Zone Transform Rules as well. Its reference lists both. So where this record says Bot Management is enough for the clean-up of addresses, that was wrong. Others who use the API have met the same refusal, and one says it went away with the permission Sanitize. The tokens get Sanitize Read for the report and Sanitize Edit for the apply. The next report shows whether that is enough.
+
 ## Context
 
 Record 24 holds 26 settings against `infra/zone/settings.json`. They all sit behind one part of Cloudflare's API. Four more things from the plan sit behind other parts: the bot settings, the clean-up of addresses, Web Analytics, and the managed `security.txt`.

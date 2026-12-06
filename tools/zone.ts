@@ -87,6 +87,20 @@ const GROUPS: Record<string, { whole: boolean } | undefined> = {
   url_normalization: { whole: true },
 };
 
+// Names Cloudflare answers under, for a setting asked for at its own
+// address. Seen on the live zone on 6 December 2026: GET
+// /settings/transformations answers with the id image_resizing.
+// Cloudflare's reference gives the id transformations. One older name,
+// for one setting, so an answer for any other setting is still refused.
+const ANSWERS_AS: Record<string, string | undefined> = {
+  transformations: "image_resizing",
+};
+
+/** True when an answer is for this setting, by its own name or its older one. */
+const answersFor = (result: Record<string, unknown>, id: string) =>
+  result.id === id ||
+  (Object.hasOwn(ANSWERS_AS, id) && result.id === ANSWERS_AS[id]);
+
 // A read is tried three times, with these waits between the tries.
 const WAITS = [2000, 4000];
 
@@ -229,6 +243,26 @@ function resultOf(answer: Answer): Record<string, unknown> | undefined {
   return answer.body.result;
 }
 
+/**
+ * Why an answer about one setting can't be trusted, on one line. An
+ * answer that says yes but is for another setting names that setting,
+ * when its name is plain.
+ */
+function whyNot(answer: Answer): string {
+  const result = resultOf(answer);
+  if (result === undefined) {
+    return `Cloudflare ${refusal(answer).replace(/^It /, "")}`;
+  }
+  const other = result.id;
+  if (other === undefined) {
+    return "Cloudflare's answer does not say which setting it is.";
+  }
+  if (typeof other === "string" && SETTING_ID.test(other)) {
+    return `Cloudflare answered for another setting, "${other}".`;
+  }
+  return "Cloudflare answered for another setting.";
+}
+
 const count = (n: number, total: number) =>
   `${String(n)} of ${String(total)} settings`;
 
@@ -283,11 +317,9 @@ export async function checkZone(input: ZoneInput): Promise<number> {
     const answer = await read(path);
     const result = resultOf(answer);
     // An answer for another setting than the one asked for is not trusted.
-    if (result === undefined || result.id !== id) {
+    if (result === undefined || !answersFor(result, id)) {
       unread += 1;
-      say(
-        `UNKNOWN  ${id} could not be read. Cloudflare ${refusal(answer).replace(/^It /, "")}`,
-      );
+      say(`UNKNOWN  ${id} could not be read. ${whyNot(answer)}`);
       continue;
     }
 
@@ -312,14 +344,16 @@ export async function checkZone(input: ZoneInput): Promise<number> {
     // A change is sent once. If it did not take, the next report says so.
     const sent = await call("PATCH", path, { value });
     const now = resultOf(sent);
-    if (now !== undefined && now.id === id && holds(now.value, value)) {
+    if (now !== undefined && answersFor(now, id) && holds(now.value, value)) {
       changed += 1;
       say(`CHANGED  ${id} was ${live}. It is now ${show(value)}.`);
     } else {
       differing += 1;
-      say(
-        `${differs} The change was not made. Cloudflare ${refusal(sent).replace(/^It /, "")}`,
-      );
+      const why =
+        now !== undefined && answersFor(now, id)
+          ? `Cloudflare ${refusal(sent).replace(/^It /, "")}`
+          : whyNot(sent);
+      say(`${differs} The change was not made. ${why}`);
     }
   }
 

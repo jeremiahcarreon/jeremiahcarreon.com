@@ -2,6 +2,8 @@
 
 Status: proposed with the pull request that adds it. It is the first part of record 5.
 
+Note, 6 December 2026: the first run on the live zone read all but one of the 26 settings this record covers. Cloudflare answers for `transformations` under the id `image_resizing`, an older name. The tool now takes that one older name for that one setting, and still refuses an answer for any other.
+
 ## Context
 
 Record 5 says the zone lives in code: a file of wanted state, and one script that reports or applies. Cloudflare turns on features for a zone that can change what a visitor gets. Some add a script to a page. Some rewrite addresses in it. Some send a header that names another host. The site promises that a visitor gets the files CI built, and that the browser talks to no other host.
