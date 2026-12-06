@@ -194,5 +194,26 @@
         }
       ]
     }
+  ],
+  "rules": [
+    {
+      "phase": "http_request_transform",
+      "rules": [
+        {
+          "ref": "curl_gets_the_card",
+          "name": "Give curl and wget the text card at the front door",
+          "why": "The brief says a plain curl of the site's address gets a text card. A caller that asks for HTML still gets the page, so a check can fetch it.",
+          "expression": "(http.request.uri.path eq \"/\" and (starts_with(http.user_agent, \"curl/\") or starts_with(http.user_agent, \"Wget/\")) and not any(http.request.headers[\"accept\"][*] contains \"text/html\"))",
+          "action": "rewrite",
+          "parameters": {
+            "uri": {
+              "path": {
+                "value": "/card.txt"
+              }
+            }
+          }
+        }
+      ]
+    }
   ]
 }
