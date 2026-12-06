@@ -216,6 +216,8 @@ These can't live in code, or shouldn't.
 9. I run the first Worker deploy, from the package CI published. Creating a Worker and its custom domain needs wider rights than CI's token gets.
 10. I create the Cloudflare API tokens and store them as secrets in the GitHub environment. The deploy's token is for that one Worker only. Cloudflare can't make such a token before the Worker is there, so this comes after the first deploy.
 
+What happened, on 5 and 6 December 2026: I moved the name servers to Cloudflare. Then I made one Cloudflare token that lasted one day, and the AI session on my workstation did steps 9 and 10 with it, and set up the mail routing. It took out three old records that the registrar's import left. It ran the first deploy with wrangler 4.166.0, from the package CI published for `7df1fe8`, after checking that package against its published hash. Then it ran the failed deploy job again, and all five jobs passed. The deploy's token is for Workers Scripts on the whole account for now. It gets swapped for one for this Worker alone.
+
 ## Cost
 
 - Free: GitHub Actions, attestations, and environments on a public repo. Cloudflare's free plan for static files, 100,000 Worker requests a day, Durable Objects, Analytics Engine, and Email Routing.

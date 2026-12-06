@@ -2,6 +2,8 @@
 
 Status: proposed with the pull request that adds it. It builds on records 21 and 22.
 
+Note, 6 December 2026: the first deploy was not made by me. I made one Cloudflare token that lasted one day, and the AI session on my workstation ran the first deploy with it, with wrangler 4.166.0, from the package CI published for `7df1fe8`, after checking that package against its published hash. It also made the deploy's token. That token is for Workers Scripts on the whole account, and not for this one Worker with the role Editor, as this record says. It gets swapped. Then the failed deploy job ran again, and all five jobs passed.
+
 ## Context
 
 The plan was to upload a new version with no traffic, check it on the real domain, and only then send it traffic. Cloudflare's docs say a request can ask for one version by header, but only for a version that is in the deployment. A share of 0% is enough. They also say a change to a deployment takes time to reach every location, and that a location ignores the header until it has heard of the version.
