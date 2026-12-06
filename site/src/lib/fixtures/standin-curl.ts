@@ -15,6 +15,11 @@ interface Answer {
   headers?: Record<string, string>;
   /** The body, in base64. */
   body?: string;
+  /**
+   * What a caller that does not ask for HTML gets in place of the body,
+   * in base64. It plays the rule that gives a plain curl the text card.
+   */
+  plain?: string;
   /** Where a redirect points. */
   location?: string;
 }
@@ -89,7 +94,13 @@ for (const [at, first] of urls.entries()) {
       22,
     );
   }
-  const body = Buffer.from(answer.body ?? "", "base64");
+  const asksForHtml = requestHeaders.some((header) =>
+    /^accept:.*\btext\/html\b/i.test(header),
+  );
+  const body = Buffer.from(
+    (asksForHtml ? answer.body : (answer.plain ?? answer.body)) ?? "",
+    "base64",
+  );
   if (dump !== undefined) {
     const lines = [
       `HTTP/2 ${String(answer.status)}`,

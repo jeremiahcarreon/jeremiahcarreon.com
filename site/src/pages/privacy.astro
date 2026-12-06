@@ -1,0 +1,206 @@
+---
+// The privacy note: what this site knows about a visit.
+//
+// Each sentence about the pages has a test in tests/privacy-note.spec.ts,
+// run against every page. So a sentence here is changed only together
+// with the site. It says nothing it has no test for.
+import { profile } from "../data/profile";
+import Base from "../layouts/Base.astro";
+import { build } from "../lib/build";
+import { pagePaths } from "../lib/pages";
+import { describePrivacyCheck } from "../lib/privacy-info";
+
+const name = `${profile.firstName} ${profile.lastName}`;
+const tests = "site/tests/privacy-note.spec.ts";
+// The tests as they were at the commit this site was built from.
+const testsUrl = `${profile.repo}/blob/${build.commit}/${tests}`;
+
+if (!Astro.site) throw new Error("Set `site` in astro.config.mjs.");
+// The check for the live site: one command, and the line it prints when
+// every page is as this note says.
+const live = describePrivacyCheck({
+  site: Astro.site.origin,
+  pages: pagePaths,
+});
+---
+
+<Base
+  title={`Privacy, ${name}`}
+  description="What this site knows about a visit. It sets no cookies, runs no script, and asks no other site for anything."
+>
+  <main class="wrap note">
+    <section class="label head" aria-labelledby="title">
+      <div class="zone">
+        <p class="fl">Note</p>
+        <h1 id="title">Privacy</h1>
+        <p class="lede">
+          This site sets no cookies and keeps nothing in your browser. Its pages
+          run no script. A page asks no other site for anything.
+        </p>
+      </div>
+    </section>
+
+    <section class="part" aria-labelledby="pages">
+      <h2 id="pages">What the pages do</h2>
+      <ul>
+        <li>
+          <strong>No cookies, and nothing stored.</strong> No answer from this
+          site sets a cookie, and no page writes anything into your browser.
+        </li>
+        <li>
+          <strong>No script.</strong> The pages are HTML and styles. The control
+          that opens the text card on the home page is the browser's own.
+        </li>
+        <li>
+          <strong>No other site.</strong> The fonts, the styles, and the
+          pictures all come from this site. A link to another site does nothing
+          until you follow it.
+        </li>
+        <li>
+          <strong>No count.</strong> The site counts no visits. A page fetches
+          its own files and sends nothing back.
+        </li>
+      </ul>
+    </section>
+
+    <section class="part" aria-labelledby="host">
+      <h2 id="host">What the host sees</h2>
+      <p>
+        Cloudflare serves this site. Like any host, it sees the address each
+        request comes from.{" "}
+        <a href="https://www.cloudflare.com/privacypolicy/">
+          Cloudflare's privacy policy
+        </a>{" "}
+        says what it does with that.
+      </p>
+    </section>
+
+    <section class="part" aria-labelledby="check">
+      <h2 id="check">How this is held</h2>
+      <p>
+        Each sentence above about the pages has a test, and the tests run
+        against every page on each change. They are in{" "}
+        <a href={testsUrl}>{tests}</a>.
+      </p>
+      <p>
+        Those tests run where the site is built. They can't see what Cloudflare
+        adds to an answer on the live site. So this command asks the live site
+        for each page, and looks for a cookie and for a header that tells a
+        browser where to send reports. CI runs it after every deploy and every
+        day, exactly as printed. You can run it too.
+      </p>
+      <div class="block" role="group" aria-labelledby="run-privacy">
+        <p class="fl" id="run-privacy">
+          Run this
+        </p>
+        <pre
+          class="cmd"
+          tabindex="0"
+          data-command="privacy"
+        ><code>{live.command}</code></pre>
+      </div>
+      <div class="block" role="group" aria-labelledby="see-privacy">
+        <p class="fl" id="see-privacy">
+          You should see
+        </p>
+        <pre
+          class="out"
+          tabindex="0"
+          data-expect="privacy"
+        >{live.expect.join("\n")}</pre>
+      </div>
+    </section>
+  </main>
+</Base>
+
+<style>
+  /* One column, narrow enough to read, like the page on how this was
+     built. */
+  .note {
+    max-width: 928px;
+    padding-bottom: 64px;
+  }
+
+  .head {
+    grid-template-columns: 1fr;
+    margin-top: 28px;
+  }
+
+  h1 {
+    font: 800 clamp(38px, 7.2vw, 72px) / 0.9 var(--sans);
+    font-stretch: 62%;
+    text-transform: uppercase;
+    margin: 0 0 14px;
+  }
+
+  .lede {
+    font: 500 clamp(18px, 2.2vw, 22px) / 1.35 var(--sans);
+    font-stretch: 96%;
+    text-wrap: pretty;
+  }
+
+  .part {
+    margin-top: 34px;
+    border-top: var(--heavy) solid var(--ink);
+    padding-top: 12px;
+  }
+
+  h2 {
+    font: 800 28px/1 var(--sans);
+    font-stretch: 66%;
+    margin: 0 0 14px;
+  }
+
+  .part p,
+  .part ul {
+    max-width: 44em;
+    text-wrap: pretty;
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 22px;
+  }
+
+  li {
+    margin: 10px 0;
+    padding-left: 4px;
+  }
+
+  /* A command, and the line it prints. On a narrow screen a long line
+     scrolls inside its own block, and the keyboard can reach the block. */
+  .block {
+    margin-top: 16px;
+  }
+
+  pre {
+    margin: 0;
+    padding: 13px 16px;
+    font: 400 13.5px/1.55 var(--mono);
+    overflow-x: auto;
+  }
+
+  .cmd {
+    background: var(--liner);
+  }
+
+  /* The line the command prints is a sentence, so it wraps. */
+  .out {
+    border: var(--mid) solid var(--ink);
+    white-space: pre-wrap;
+  }
+
+  @media (max-width: 720px) {
+    pre {
+      font-size: 12px;
+      padding: 11px 12px;
+    }
+  }
+
+  /* A link in a line of words is tall enough to tap. */
+  .part a {
+    display: inline-block;
+    padding: 4px 0;
+    overflow-wrap: anywhere;
+  }
+</style>
