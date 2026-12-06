@@ -277,6 +277,29 @@ test.describe("the six checks on the page", () => {
   });
 });
 
+test.describe("the hint under the live files check", () => {
+  const WHY =
+    "Each request asks for HTML, because a plain curl at this site's front door gets the text card.";
+
+  test("says why each request asks for HTML, wherever the command is printed", async ({
+    page,
+  }) => {
+    await open(page);
+    const part = page.locator("section.part", {
+      has: page.getByRole("heading", { name: "Live files" }),
+    });
+    await expect(part).toHaveCount(1);
+    const printed = checks.find((check) => check.id === "live-files");
+    if (printed?.command === undefined) {
+      // A copy that is not from the main line prints no command here.
+      await expect(part.getByText(WHY)).toHaveCount(0);
+      return;
+    }
+    expect(printed.command).toContain("-H 'Accept: text/html'");
+    await expect(part.getByText(WHY)).toBeVisible();
+  });
+});
+
 // After each deploy, a job reads this page's commands out of its HTML and
 // runs them. tools/printed-commands.ts is what reads them. This holds the
 // page and that tool together.

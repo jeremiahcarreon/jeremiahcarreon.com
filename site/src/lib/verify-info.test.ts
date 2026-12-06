@@ -441,14 +441,17 @@ describe("a build from a merge on the main line", () => {
     ]);
   });
 
-  test("live files: unpacks the package the build check fetched, and asks the site for each file", () => {
+  test("live files: unpacks the package the build check fetched, and asks the site for each file, as HTML", () => {
     const command = commandOf(onMain, "live-files");
     expect(command).toContain(`commit=${commit}\n`);
     expect(command).toContain(
       'tar -xzf "jeremiahcarreon.com-$commit.tar.gz" -C package',
     );
     expect(command).toContain(`site=${site}\n`);
-    expect(command).toContain('curl -fsS -o live "$site$address"');
+    // A plain curl at the front door would get the text card.
+    expect(command).toContain(
+      `curl -fsS -H 'Accept: text/html' -o live "$site$address"`,
+    );
     expect(command).toContain('cmp -s live "$file"');
     expect(checkOf(onMain, "live-files").expect).toEqual([
       "Every file in the package is what the site serves.",
