@@ -33,6 +33,8 @@ const steps = (name: string) => list(job(name).steps).map(record);
 const secrets = {
   CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}",
   CLOUDFLARE_ZONE_ID: "${{ secrets.CLOUDFLARE_ZONE_ID }}",
+  // Where the site's mail goes. It is a secret, like the token.
+  MAIL_FORWARD_TO: "${{ secrets.MAIL_FORWARD_TO }}",
 };
 
 describe("when the zone workflow runs", () => {
@@ -126,13 +128,15 @@ describe("the steps of each job", () => {
     },
   );
 
-  test("the workflow reads those two secrets in those two steps, and no secret anywhere else", () => {
+  test("the workflow reads those three secrets in those two steps, and no secret anywhere else", () => {
     const reads = source("zone.yml").match(/\$\{\{[^}]*\bsecrets\b[^}]*\}\}/g);
     expect(reads).toEqual([
       secrets.CLOUDFLARE_API_TOKEN,
       secrets.CLOUDFLARE_ZONE_ID,
+      secrets.MAIL_FORWARD_TO,
       secrets.CLOUDFLARE_API_TOKEN,
       secrets.CLOUDFLARE_ZONE_ID,
+      secrets.MAIL_FORWARD_TO,
     ]);
   });
 
@@ -154,6 +158,10 @@ describe("the command's own code", () => {
       "check-zone.ts",
       "zone-command.ts",
       "zone.ts",
+      "zone-answers.ts",
+      "zone-rules.ts",
+      "zone-dns.ts",
+      "zone-mail.ts",
       "cloudflare-api.ts",
       "hide-addresses.ts",
     ];
@@ -166,7 +174,7 @@ describe("the command's own code", () => {
       for (const name of imported) {
         imports += 1;
         expect(name, `${file} imports ${name}`).toMatch(
-          /^(node:[a-z_/]+|\.\/(zone-command|zone|cloudflare-api|hide-addresses)\.ts)$/,
+          /^(node:[a-z_/]+|\.\/(zone-command|zone|zone-answers|zone-rules|zone-dns|zone-mail|cloudflare-api|hide-addresses)\.ts)$/,
         );
       }
       expect(code).not.toMatch(/\brequire\s*\(/);

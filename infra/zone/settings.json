@@ -194,5 +194,117 @@
         }
       ]
     }
-  ]
+  ],
+  "rules": [
+    {
+      "phase": "http_request_transform",
+      "rules": [
+        {
+          "ref": "curl_gets_the_card",
+          "name": "Give curl and wget the text card at the front door",
+          "why": "The brief says a plain curl of the site's address gets a text card. A caller that asks for HTML still gets the page, so a check can fetch it.",
+          "expression": "(http.request.uri.path eq \"/\" and (starts_with(http.user_agent, \"curl/\") or starts_with(http.user_agent, \"Wget/\")) and not any(http.request.headers[\"accept\"][*] contains \"text/html\"))",
+          "action": "rewrite",
+          "parameters": {
+            "uri": {
+              "path": {
+                "value": "/card.txt"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "phase": "http_request_dynamic_redirect",
+      "rules": [
+        {
+          "ref": "www_goes_to_the_bare_domain",
+          "name": "Send www to the bare domain",
+          "why": "The site is served at the bare domain alone. A visitor who types www gets the same page there, with the same path and query string.",
+          "expression": "(http.host eq \"www.jeremiahcarreon.com\")",
+          "action": "redirect",
+          "parameters": {
+            "from_value": {
+              "target_url": {
+                "expression": "concat(\"https://jeremiahcarreon.com\", http.request.uri.path)"
+              },
+              "status_code": 301,
+              "preserve_query_string": true
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "dns": {
+    "records": [
+      {
+        "type": "TXT",
+        "name": "_dmarc.jeremiahcarreon.com",
+        "content": "v=DMARC1; p=reject; sp=reject",
+        "why": "No mail is sent from this domain or any name under it. So a receiving server refuses any mail that claims to come from one."
+      },
+      {
+        "type": "TXT",
+        "name": "_signing-key.jeremiahcarreon.com",
+        "content": "SHA256:SuuneNPeQmJe0nsBtMMH+DXvgL9VG8NtfD8kREsXCyY",
+        "why": "It names the fingerprint of the key that signs /proof.txt. So the domain itself says which key speaks for it."
+      },
+      {
+        "type": "CNAME",
+        "name": "www.jeremiahcarreon.com",
+        "content": "jeremiahcarreon.com",
+        "proxied": true,
+        "why": "So that www answers too. Cloudflare is in front, so a rule can send visitors on to the bare domain."
+      }
+    ],
+    "cloudflare_keeps": [
+      {
+        "types": ["A", "AAAA"],
+        "name": "jeremiahcarreon.com",
+        "proxied": true,
+        "why": "The Worker's custom domain makes this record and keeps it. Cloudflare has to be in front of it, or the site is not served."
+      },
+      {
+        "types": ["MX"],
+        "name": "jeremiahcarreon.com",
+        "content": "route1.mx.cloudflare.net",
+        "why": "Email Routing adds it, so mail to the domain's one address reaches me."
+      },
+      {
+        "types": ["MX"],
+        "name": "jeremiahcarreon.com",
+        "content": "route2.mx.cloudflare.net",
+        "why": "Email Routing adds it, so mail to the domain's one address reaches me."
+      },
+      {
+        "types": ["MX"],
+        "name": "jeremiahcarreon.com",
+        "content": "route3.mx.cloudflare.net",
+        "why": "Email Routing adds it, so mail to the domain's one address reaches me."
+      },
+      {
+        "types": ["TXT"],
+        "name": "jeremiahcarreon.com",
+        "content": "v=spf1 include:_spf.mx.cloudflare.net ~all",
+        "why": "Email Routing adds it. It names the servers that may pass on mail for the domain."
+      },
+      {
+        "types": ["TXT"],
+        "name": "cf2024-1._domainkey.jeremiahcarreon.com",
+        "why": "Email Routing adds it. It holds the key that signs the mail it passes on. Cloudflare picks the key, so the file does not name it."
+      }
+    ],
+    "absent": [
+      {
+        "name": "*.jeremiahcarreon.com",
+        "why": "No name under the domain serves anything. A Worker's custom domain can't take a wildcard, and a record here would answer for every name under the domain."
+      }
+    ]
+  },
+  "mail": {
+    "address": "me@jeremiahcarreon.com",
+    "why": "It is the site's one public address. Its mail goes on to my own inbox, whose address is a secret of the job and is never in the repo."
+  }
 }
