@@ -324,7 +324,10 @@ export function describeChecks(input: VerifyInput): Check[] {
           `        *.html) address=/\${name%.html} ;;`,
           `        *) address=/$name ;;`,
           `      esac`,
-          `      if ! curl -fsS -o live "$site$address" || ! cmp -s live "$file"; then`,
+          // A plain curl at the site's front door gets the text card. So
+          // each request asks for HTML, and gets the page there.
+          `      if ! curl -fsS -H 'Accept: text/html' -o live "$site$address" ||`,
+          `         ! cmp -s live "$file"; then`,
           `        echo "DIFFERENT: $address"`,
           `        different=1`,
           `      fi`,

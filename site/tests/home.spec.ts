@@ -23,10 +23,12 @@ for (const { name, width, height } of widths) {
       await expect(
         page.getByRole("link", { name: "me@jeremiahcarreon.com" }),
       ).toHaveAttribute("href", "mailto:me@jeremiahcarreon.com");
+      // The label's own summary. The run zone holds the text card, which
+      // carries the same words, shut until it is asked for.
       await expect(
-        page.getByText(
-          "I specialize in systems where mistakes cost real money.",
-        ),
+        page
+          .locator(".hero .summary")
+          .getByText("I specialize in systems where mistakes cost real money."),
       ).toBeVisible();
     });
 
@@ -176,25 +178,39 @@ test("the keyboard reaches every link in page order, and focus is visible", asyn
     "Short version",
   ]);
   // The page ends with the build receipt's own links.
-  expect(links.slice(-6)).toEqual([
+  expect(links.slice(-7)).toEqual([
     "Resume",
     "Verify",
     "How this was built",
     "GitHub",
     "LinkedIn",
+    "Privacy",
     "Short version",
   ]);
 
+  // Two stops on the way are not links: the run zone's command, which
+  // the keyboard can scroll, and the control next to it. They come right
+  // after the label's three links. run-zone.spec.ts holds the rest.
   const seen: string[] = [];
-  for (let step = 0; step < links.length; step++) {
+  const others: { text: string; after: string | undefined }[] = [];
+  for (let step = 0; step < links.length + 2; step++) {
     await page.keyboard.press("Tab");
     const focused = page.locator(":focus-visible");
     await expect(focused).toHaveCount(1);
-    seen.push((await focused.textContent()) ?? "");
+    const text = (await focused.textContent()) ?? "";
+    if (await focused.evaluate((element) => element.tagName === "A")) {
+      seen.push(text);
+    } else {
+      others.push({ text, after: seen.at(-1) });
+    }
     const outline = await focused.evaluate(
       (element) => getComputedStyle(element).outlineStyle,
     );
     expect(outline).toBe("solid");
   }
   expect(seen).toEqual(links);
+  expect(others).toEqual([
+    { text: "curl https://jeremiahcarreon.com", after: "Short version" },
+    { text: "See what it prints", after: "Short version" },
+  ]);
 });
