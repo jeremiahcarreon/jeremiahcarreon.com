@@ -2,6 +2,8 @@
 
 Status: accepted with pull requests 19 and 25.
 
+Note, 5 December 2026: the site has one script now. So the policy allows scripts from this site's own files, and lets a script ask this site for something. Nothing inline is allowed, as before. [Record 37](0037-the-sites-one-script-fills-in-two-fields-of-the-build-receipt.md) has it. Where this record says the policy allows no script, it describes how things stood when it was written.
+
 ## Context
 
 The brief asks for a strict Content Security Policy and the other standard headers. The pages are static files, and Cloudflare reads a file named `_headers` to decide what to send with them.

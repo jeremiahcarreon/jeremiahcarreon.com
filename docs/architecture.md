@@ -63,11 +63,11 @@ Rules in front of the Worker are kept in `infra/`: a redirect from `www` to the 
 
 Every page ends with the build receipt: a label with the origin, the ship date, the CI run, the commit as a barcode, and a QR code that opens `/verify`. The short version takes it as one line. Decision record 29 has the rest.
 
-Three more things on the build receipt can't be in the HTML, because they aren't known when the HTML is built. The page will fill them in. They are not built yet.
+Three more things on the build receipt can't be in the HTML, because they aren't known when the HTML is built. The page fills in the first two, with the site's one small script. They sit in one row of the receipt at the foot of the page. Decision record 37 has the rest.
 
-- **Routing.** The page makes one `HEAD` request for itself and reads the `cf-ray` header. Cloudflare ends that header with the airport code of the data center that handled the request.
-- **Weight.** The page adds up the transfer sizes the browser recorded for the page and its files.
-- **The inspection stamp.** The page reads a small results file that CI writes after the checks run. The stamp is drawn only if that file names the page's own commit and every check passed.
+- **Routing.** The page makes one `HEAD` request for itself and reads the `cf-ray` header. Cloudflare ends that header with the airport code of the data center that handled the request. Only Cloudflare sends that header, so this field first shows on the live site.
+- **Weight.** The page adds up the transfer sizes the browser recorded for the page and its files. It does that before it makes its own request, so that request is not part of the sum.
+- **The inspection stamp.** Not built yet. The page will read a small results file that CI writes after the checks run. The stamp is drawn only if that file names the page's own commit and every check passed.
 
 With JavaScript off, those three don't render. Everything else on the receipt is in the HTML, and so is the link to `/verify`.
 
@@ -93,13 +93,15 @@ On `main`, after a merge.
 6. Compare that version with the package on the real domain, file by file. Cloudflare lets a request ask for one version by header. The other checks join this step as they are built.
 7. Send that version all the traffic, and compare the live site with the package again.
 8. If anything from step 5 on fails, give the old version all the traffic back and fail the run.
-9. Run every command the verify page prints, exactly as printed, against the live site. They run on a clean machine: one container with the five tools the page names, a plain user, and no login. If one fails, the run goes red and the new version stays live. Step 7 has already compared every file.
+9. Run every command the verify page, the home page, and the privacy note print, exactly as printed, against the live site. They run on a clean machine: one container with the five tools the page names, a plain user, and no login. If one fails, the run goes red and the new version stays live. Step 7 has already compared every file.
 
 A version reaches visitors only after it matched the package on the real domain.
 
 Step 9 is a job of its own, with no Cloudflare token. GitHub allows 60 calls an hour to its API from one address with no login, and its runners share addresses. So when GitHub refuses a command three times for want of a login, the clean machine is given the run's own read-only token, for GitHub's API alone and for one try. The log says which commands needed it. Decision record 28 has the rest.
 
-One part of this plan is not built yet. The check results will go up as one more file, for the inspection stamp. And step 9 does not cover the text card yet, because the home page does not print its command yet.
+One part of this plan is not built yet. The check results will go up as one more file, for the inspection stamp.
+
+The home page prints `curl https://jeremiahcarreon.com`, and step 9 runs it and compares its output with the card on the page. That command prints the card only once the Cloudflare rule in the table above is live. The rule is not built yet, so until then that one step fails. Decision record 33 has the rest.
 
 After the first deploy, nothing ships from a laptop. The Cloudflare token lives in a GitHub environment that only `main` can use, so a pull request can't read it. Only the last step of the deploy job is handed it. That job's log is public, and Cloudflare's tool can print my account's email address. So nothing that tool prints reaches the log before email addresses, the token, and the account's ID are taken out.
 
@@ -118,7 +120,7 @@ A daily job asks GitHub two things. Does each environment that holds a token sti
 
 These are the page's own words. `site/src/lib/verify-info.ts` holds them, with the command for each check.
 
-Each check is a command, printed on the page as plain sh. The commands use `curl`, `jq`, `tar`, `ssh-keygen`, and `gh`, and none needs a login. The tests run each one exactly as printed, in sh, bash, and zsh, with a stand-in for the network. All six together make four calls to GitHub's API, and GitHub allows 60 an hour without a login. Decision record 27 has the rest.
+Each check is a command, printed on the page as plain sh. The commands use `curl`, `jq`, `tar`, `ssh-keygen`, and `gh`, and none needs a login. The tests run each one exactly as printed, in sh, bash, and zsh, with a stand-in for the network. All six together make four calls to GitHub's API, and GitHub allows 60 an hour without a login. The live files command asks for HTML with every request, so at the site's front door it gets the page and not the text card. The tests' stand-in plays that rule. Decision record 27 has the rest.
 
 After every deploy, a job runs each command exactly as printed against the real site, on a clean machine with no login. That is step 9 under "From commit to live". A second job runs the same commands every day, so a change between deploys shows within a day. Decision record 32 has the rest.
 
@@ -174,6 +176,8 @@ Cloudflare also cleans up a URL before the Worker sees it. That setting is pinne
 
 Built so far: `infra/zone/settings.json` pins 35 settings. 26 are behind Cloudflare's API for single zone settings, and decision record 24 says how. Nine more are in two groups, the bot settings and the URL clean-up, and decision record 31 says how.
 
+The same file holds the zone's rules, by phase. A phase the file names may hold the file's rules and no other. The first rule gives curl and wget the text card at the front door. Decision record 34 says how.
+
 The web analytics beacon and the managed `security.txt` are not in the file. Reading the beacon's setting takes a token for the whole account, and the managed file can't be turned off by itself through the API. Each changes a file the site serves, and every deploy compares each live file with the package before the new version gets traffic. So while either is on, no deploy gets through. Turning them off is a step I do by hand. Record 31 has the rest.
 
 GitHub turns off scheduled jobs in a public repo after 60 days without activity. A weekly job turns them back on through GitHub's API. Each scheduled check also links to its run history, so a stopped job is easy to see.
@@ -188,7 +192,7 @@ Mail:
 ## Headers and budgets
 
 - Static pages get their headers from one `_headers` file: HSTS without preload, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, and the whole Content Security Policy. The policy goes in a header and not a meta tag, so `curl -I` and any scanner can read it.
-- A build step hashes every inline script and style block in the built pages and writes those hashes into the policy. No `unsafe-inline` and no `unsafe-eval`. No `style` attributes in the markup. The build fails if the policy outgrows Cloudflare's limit of 2,000 characters for one header line.
+- No style and no script that runs is written into a page. Each is a file of this site, so the policy needs no hashes. The policy starts from nothing allowed. It then allows styles, fonts, images, and scripts from this site only, and lets a script ask this site, and no other, for something. No `unsafe-inline` and no `unsafe-eval`. No `style` attributes in the markup. A test fails if the policy outgrows Cloudflare's limit of 2,000 characters for one header line. Decision records 11 and 37 have the rest.
 - Worker responses set the same headers in code. A test compares the two sets.
 - The home page ships at most 30 KB of compressed JavaScript before the visitor does anything. Vue would take most or all of that by itself once it loads, so the scaffold run loads Vue only after the click on "Run it here".
 - The home page transfers at most 200 KB, fonts included. Archivo gets cut down to the characters and widths the site uses.
@@ -200,6 +204,10 @@ Mail:
 - The page doesn't send it when the browser asks not to be tracked.
 - A tool request is counted inside the Worker: which tool, which language, which clouds, and whether a script, a page, or a tarball was asked for. The site can't know whether anyone ran the script, and it doesn't try to find out. The name someone picks is never stored.
 - With JavaScript off, a visit isn't counted. The page still reads the same.
+
+None of this is built yet. Until it is, the site counts nothing, and the privacy note at `/privacy` says so. Each sentence of that note has a test that runs on every page. Decision record 35 has the rest.
+
+Those tests run where the site is built. On the live site Cloudflare could add a cookie, or a header that tells a browser where to send reports, and no comparison of files would see it. So the note prints one command that asks the live site for each page and fails on such a header. Step 9 under "From commit to live" runs it, and so does the daily run. Decision record 36 has the rest.
 
 ## Done by hand, once
 
@@ -235,8 +243,9 @@ Each of these gets tested in Phase 1 before the site claims it.
 7. The weekly job that keeps scheduled jobs turned on.
 8. Uploading a version without traffic for a Worker that has a Durable Object. Cloudflare's docs disagree with each other here. This one waits for the labs.
 
-Where two of these stood on 5 December 2026:
+Where three of these stood on 5 December 2026:
 
+- **Item 1.** The rule is in the zone's file, and the report and the apply can hold it. Only the live zone can show whether a rewrite applies in front of static files. The home page prints the command, and a step after each deploy runs it and compares what it prints with the card.
 - **Item 2.** The deploy is built on it, and the tests play it against a stand-in for Cloudflare. Only the first real deploy can show that Cloudflare does what its docs say. If it doesn't, the deploy fails before the new version gets any traffic.
 - **Item 5.** It works on another project's release: the attestation file on disk is enough, and no login is needed. It still has to run on this site's own package, and from a clean container.
 

@@ -155,7 +155,7 @@ describe("the headers every path gets", () => {
     expect(headersIn(headersFile)).toEqual([
       [
         "Content-Security-Policy",
-        "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       ],
       ["Strict-Transport-Security", "max-age=31536000; includeSubDomains"],
       ["X-Content-Type-Options", "nosniff"],
@@ -441,14 +441,17 @@ describe("a build from a merge on the main line", () => {
     ]);
   });
 
-  test("live files: unpacks the package the build check fetched, and asks the site for each file", () => {
+  test("live files: unpacks the package the build check fetched, and asks the site for each file, as HTML", () => {
     const command = commandOf(onMain, "live-files");
     expect(command).toContain(`commit=${commit}\n`);
     expect(command).toContain(
       'tar -xzf "jeremiahcarreon.com-$commit.tar.gz" -C package',
     );
     expect(command).toContain(`site=${site}\n`);
-    expect(command).toContain('curl -fsS -o live "$site$address"');
+    // A plain curl at the front door would get the text card.
+    expect(command).toContain(
+      `curl -fsS -H 'Accept: text/html' -o live "$site$address"`,
+    );
     expect(command).toContain('cmp -s live "$file"');
     expect(checkOf(onMain, "live-files").expect).toEqual([
       "Every file in the package is what the site serves.",
@@ -515,7 +518,7 @@ describe("a build from a merge on the main line", () => {
     ]);
     expect(command.endsWith("sort")).toBe(true);
     expect(checkOf(onMain, "headers").expect).toEqual([
-      "content-security-policy: default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "content-security-policy: default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "cross-origin-opener-policy: same-origin",
       "permissions-policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()",
       "referrer-policy: strict-origin-when-cross-origin",

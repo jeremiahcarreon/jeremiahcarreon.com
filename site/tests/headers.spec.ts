@@ -127,6 +127,24 @@ test.describe("the Content Security Policy", () => {
     expect(directives.get("style-src")).toEqual(["'self'"]);
     expect(directives.get("font-src")).toEqual(["'self'"]);
     expect(directives.get("img-src")).toEqual(["'self'"]);
+    // The one script is a file of this site's. It may ask this site for
+    // something, and no other.
+    expect(directives.get("script-src")).toEqual(["'self'"]);
+    expect(directives.get("connect-src")).toEqual(["'self'"]);
+  });
+
+  test("names these nine things and no other", () => {
+    expect([...directives.keys()].sort()).toEqual([
+      "base-uri",
+      "connect-src",
+      "default-src",
+      "font-src",
+      "form-action",
+      "frame-ancestors",
+      "img-src",
+      "script-src",
+      "style-src",
+    ]);
   });
 
   test("locks the page's base address, its forms, and who may frame it", () => {

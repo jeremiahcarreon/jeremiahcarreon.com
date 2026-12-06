@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectOnlyTheReceiptScript } from "./one-script";
 
 const site = "https://jeremiahcarreon.com";
 
@@ -36,17 +37,17 @@ test.describe("the home page's head", () => {
     });
   });
 
-  test("the description block is data, and the page still runs no script", async ({
+  test("the description block is data: it is never run, and the one script the page runs is the build receipt's", async ({
     page,
   }) => {
-    const scripts: string[] = [];
-    page.on("request", (request) => {
-      if (request.resourceType() === "script") scripts.push(request.url());
-    });
     await page.goto("/");
-    expect(scripts).toEqual([]);
-    const runnable = page.locator('script:not([type="application/ld+json"])');
-    await expect(runnable).toHaveCount(0);
+    // A browser runs a block only when its type is one it knows as
+    // script. This one's type marks it as data.
+    await expect(
+      page.locator('script[type="application/ld+json"]'),
+    ).toHaveCount(1);
+    // Every other script tag on the page is counted here: there is one.
+    await expectOnlyTheReceiptScript(page);
   });
 
   test("a hostile value could not break out of the description block", async ({

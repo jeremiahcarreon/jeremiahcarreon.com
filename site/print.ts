@@ -75,6 +75,13 @@ async function open(
   );
   const unanswered: string[] = [];
   await page.route("**/*", async (route) => {
+    // What goes on paper, and into the preview picture, is the page as
+    // it is built. A script is not fetched here, so nothing a script
+    // adds in a visitor's browser can be part of either.
+    if (route.request().resourceType() === "script") {
+      await route.abort();
+      return;
+    }
     const address = new URL(route.request().url());
     const found = fileFor(address);
     if (found === undefined) {

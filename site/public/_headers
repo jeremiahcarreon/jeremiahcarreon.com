@@ -1,15 +1,16 @@
 # Headers Cloudflare sends with every static file on this site.
 #
 # The Content Security Policy starts from nothing allowed. It then allows
-# styles, fonts, and images from this site only. The pages have no
-# scripts, so no script is allowed at all. Nothing is allowed inline.
+# styles, fonts, images, and scripts from this site only, and lets a
+# script ask this site, and no other, for something. Nothing is allowed
+# inline. The one script fills in two fields of the build receipt.
 #
 # Strict-Transport-Security covers every subdomain. The owner turned that
 # on, on 4 December 2026. It has no "preload", which is hard to undo and
 # waits for the owner's say.
 
 /*
-  Content-Security-Policy: default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

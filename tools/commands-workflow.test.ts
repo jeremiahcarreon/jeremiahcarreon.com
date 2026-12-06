@@ -56,14 +56,14 @@ describe("the job that runs the printed commands", () => {
 
   test("uses no environment, so it can't reach the Cloudflare token", () => {
     // The job is there, so the lines below have something to read.
-    expect(steps()).toHaveLength(4);
+    expect(steps()).toHaveLength(6);
     expect(job().environment).toBeUndefined();
     const all = JSON.stringify(job());
     expect(all).not.toContain("secrets.");
     expect(all).not.toContain("CLOUDFLARE");
   });
 
-  test("has four steps: check out, install Node.js, build the clean machine, run the commands", () => {
+  test("has six steps: check out, install Node.js, build the clean machine, and run each of the three pages' commands", () => {
     const kinds = steps().map((step) => {
       const uses = text(step.uses);
       const run = text(step.run);
@@ -77,6 +77,8 @@ describe("the job that runs the printed commands", () => {
       "check out",
       "install Node.js",
       "build the clean machine",
+      "run",
+      "run",
       "run",
     ]);
   });
@@ -98,7 +100,7 @@ describe("the job that runs the printed commands", () => {
   });
 
   test("installs no packages: the tool runs on Node.js alone", () => {
-    expect(steps()).toHaveLength(4);
+    expect(steps()).toHaveLength(6);
     const all = steps()
       .map((step) => text(step.run))
       .join("\n");
@@ -112,24 +114,41 @@ describe("the job that runs the printed commands", () => {
     expect(steps()[2]?.env).toBeUndefined();
   });
 
-  test("the last step is one command: the tool, the verify page on the real domain, and six", () => {
+  test("the fourth step is one command: the tool, the verify page on the real domain, and six", () => {
     expect(text(steps()[3]?.run)).toBe(
       "node tools/run-printed-commands.ts https://jeremiahcarreon.com/verify 6",
     );
   });
 
-  test("only the last step is handed a token, and it is this run's own, which may only read", () => {
-    for (const step of steps().slice(0, 3)) {
+  test("the fifth step is one command: the tool, the home page on the real domain, and one", () => {
+    expect(text(steps()[4]?.run)).toBe(
+      "node tools/run-printed-commands.ts https://jeremiahcarreon.com/ 1",
+    );
+  });
+
+  test("the sixth step is one command: the tool, the privacy note on the real domain, and one", () => {
+    expect(text(steps()[5]?.run)).toBe(
+      "node tools/run-printed-commands.ts https://jeremiahcarreon.com/privacy 1",
+    );
+  });
+
+  test("only the step for the verify page is handed a token, and it is this run's own, which may only read", () => {
+    expect(steps()).toHaveLength(6);
+    // The other two pages' commands ask GitHub nothing, so their steps
+    // get none.
+    for (const step of [...steps().slice(0, 3), ...steps().slice(4)]) {
       expect(step.env).toBeUndefined();
       expect(JSON.stringify(step)).not.toContain("token");
     }
     expect(steps()[3]?.env).toEqual({ GITHUB_TOKEN: "${{ github.token }}" });
   });
 
-  test("the page it checks is the address the deploy job deploys to", () => {
+  test("the pages it checks are at the address the deploy job deploys to", () => {
     const url = text(record(record(jobs().deploy).environment).url);
     expect(url).toBe("https://jeremiahcarreon.com");
-    expect(text(steps()[3]?.run)).toContain(`${url}/verify `);
+    expect(text(steps()[3]?.run)).toContain(` ${url}/verify `);
+    expect(text(steps()[4]?.run)).toContain(` ${url}/ `);
+    expect(text(steps()[5]?.run)).toContain(` ${url}/privacy `);
   });
 });
 
