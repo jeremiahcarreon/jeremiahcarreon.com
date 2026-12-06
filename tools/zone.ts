@@ -18,9 +18,24 @@
 // printed, and the status, code, and words of a refusal. Those words go
 // through hideAddresses first.
 
-import { hideAddresses } from "./hide-addresses.ts";
+import {
+  holds,
+  isRecord,
+  isValue,
+  partOf,
+  refusal,
+  resultOf,
+  sameKeys,
+  show,
+  type Answer,
+  type Call,
+  type Value,
+} from "./zone-answers.ts";
+import { checkRecords, readDns, type Dns } from "./zone-dns.ts";
+import { checkPhases, readPhases, type Phase } from "./zone-rules.ts";
 
-export type Value = string | number | boolean | { [key: string]: Value };
+// The tests, and the command, take these from here.
+export { holds, type Answer, type Call, type Value };
 
 export interface Setting {
   /** Cloudflare's name for the setting. */
@@ -43,22 +58,11 @@ export interface Wanted {
   zone: string;
   settings: Setting[];
   groups?: Group[];
+  rules?: Phase[];
+  dns?: Dns;
 }
 
 export type Read = { ok: true; wanted: Wanted } | { ok: false; why: string };
-
-/** One answer from Cloudflare's API. The status is 0 when no answer came. */
-export interface Answer {
-  status: number;
-  body: unknown;
-}
-
-/** One call to Cloudflare's API, for this zone. The path starts after the zone's ID. */
-export type Call = (
-  method: "GET" | "PATCH" | "PUT",
-  path: string,
-  body?: unknown,
-) => Promise<Answer>;
 
 export interface ZoneInput {
   wanted: Wanted;
@@ -89,18 +93,6 @@ const GROUPS: Record<string, { whole: boolean } | undefined> = {
 
 // A read is tried three times, with these waits between the tries.
 const WAITS = [2000, 4000];
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const sameKeys = (value: Record<string, unknown>, keys: string[]) =>
-  Object.keys(value).sort().join() === [...keys].sort().join();
-
-/** True for text, a number, a yes or no, or a plain object of those. */
-function isValue(value: unknown): value is Value {
-  if (isRecord(value)) return Object.values(value).every(isValue);
-  return ["string", "number", "boolean"].includes(typeof value);
-}
 
 /** A list of settings from the file, or nothing when it is not in shape. */
 function readSettings(list: unknown): Setting[] | undefined {
@@ -155,78 +147,41 @@ export function readWanted(text: string): Read {
     return refused;
   }
   if (!isRecord(file)) return refused;
-  // A file may leave the groups out. It may hold nothing else.
+  // A file may leave the groups out, the rules, and the DNS records. It
+  // may hold nothing else.
   const hasGroups = Object.hasOwn(file, "groups");
-  const keys = hasGroups
-    ? ["zone", "settings", "groups"]
-    : ["zone", "settings"];
+  const hasRules = Object.hasOwn(file, "rules");
+  const hasDns = Object.hasOwn(file, "dns");
+  const keys = [
+    "zone",
+    "settings",
+    ...(hasGroups ? ["groups"] : []),
+    ...(hasRules ? ["rules"] : []),
+    ...(hasDns ? ["dns"] : []),
+  ];
   if (!sameKeys(file, keys)) return refused;
 
   const { zone } = file;
   if (typeof zone !== "string" || !DOMAIN.test(zone)) return refused;
   const settings = readSettings(file.settings);
   if (settings === undefined) return refused;
-  if (!hasGroups) return { ok: true, wanted: { zone, settings } };
-
-  const groups = readGroups(file.groups);
-  if (groups === undefined) return refused;
-  return { ok: true, wanted: { zone, settings, groups } };
-}
-
-/**
- * True when a live value holds the wanted one. For an object, every part
- * the file names has to match, and other parts are let be.
- */
-export function holds(live: unknown, wanted: Value): boolean {
-  if (!isRecord(wanted)) return live === wanted;
-  if (!isRecord(live)) return false;
-  return Object.entries(wanted).every(([key, value]) =>
-    holds(live[key], value),
-  );
-}
-
-/** The parts of a live value that the file names, and nothing more of it. */
-function partOf(live: unknown, wanted: Value): unknown {
-  if (!isRecord(wanted)) return live;
-  if (!isRecord(live)) return live;
-  return Object.fromEntries(
-    Object.entries(wanted).map(([key, value]) => [
-      key,
-      partOf(live[key], value),
-    ]),
-  );
-}
-
-/** A value as it is printed. Only kinds of values the file can hold are shown. */
-function show(value: unknown): string {
-  return isValue(value)
-    ? hideAddresses(JSON.stringify(value))
-    : "something else";
-}
-
-/** The status, code, and words of an answer that was not a yes, on one line. */
-function refusal(answer: Answer): string {
-  if (answer.status === 0) return "It gave no answer.";
-  const status = `It answered with the status ${String(answer.status)}`;
-  const errors = isRecord(answer.body) ? answer.body.errors : undefined;
-  const first: unknown = Array.isArray(errors) ? errors[0] : undefined;
-  if (!isRecord(first) || typeof first.message !== "string") {
-    return `${status}.`;
+  const wanted: Wanted = { zone, settings };
+  if (hasGroups) {
+    const groups = readGroups(file.groups);
+    if (groups === undefined) return refused;
+    wanted.groups = groups;
   }
-  // Cloudflare's words go on one line, with no address in them.
-  const words = hideAddresses(first.message).replace(/\s+/g, " ").trim();
-  const code =
-    typeof first.code === "number" ? ` (code ${String(first.code)})` : "";
-  return `${status}: ${words}${code}.`;
-}
-
-/** The result of an answer that says yes, or nothing. */
-function resultOf(answer: Answer): Record<string, unknown> | undefined {
-  if (answer.status !== 200 || !isRecord(answer.body)) return undefined;
-  if (answer.body.success !== true || !isRecord(answer.body.result)) {
-    return undefined;
+  if (hasRules) {
+    const rules = readPhases(file.rules);
+    if (rules === undefined) return refused;
+    wanted.rules = rules;
   }
-  return answer.body.result;
+  if (hasDns) {
+    const dns = readDns(file.dns, zone);
+    if (dns === undefined) return refused;
+    wanted.dns = dns;
+  }
+  return { ok: true, wanted };
 }
 
 const count = (n: number, total: number) =>
@@ -430,8 +385,67 @@ export async function checkZone(input: ZoneInput): Promise<number> {
         : `All ${String(total)} settings are as the file says.`,
     );
   }
+
+  // The rules come last, and get sentences of their own.
+  let rules = { total: 0, differing: 0, unread: 0, changed: 0 };
+  if (wanted.rules !== undefined) {
+    rules = await checkPhases({ phases: wanted.rules, mode, read, call, say });
+    if (rules.changed > 0) {
+      parts.push(
+        `The rules of ${String(rules.changed)} ${rules.changed === 1 ? "phase" : "phases"} were changed.`,
+      );
+    }
+    if (rules.differing > 0) {
+      const one = rules.differing === 1;
+      parts.push(
+        `${String(rules.differing)} ${one ? "thing" : "things"} about the rules ${mode === "apply" ? "still " : ""}${one ? "differs" : "differ"} from the file.`,
+      );
+    }
+    if (rules.unread > 0) {
+      parts.push(
+        `${String(rules.unread)} of ${String(rules.total)} rules could not be read, so the zone was not fully checked.`,
+      );
+    }
+    if (rules.differing === 0 && rules.unread === 0) {
+      parts.push(
+        `All ${String(rules.total)} rules are ${rules.changed > 0 ? "now " : ""}as the file says.`,
+      );
+    }
+  }
+  // The DNS records come after the rules, with sentences of their own.
+  let records = { total: 0, differing: 0, extra: 0, unread: false, changed: 0 };
+  if (wanted.dns !== undefined) {
+    records = await checkRecords({ dns: wanted.dns, mode, read, call, say });
+    const { total, differing: off, changed: made } = records;
+    if (records.unread) {
+      parts.push(
+        "The DNS records could not be read, so the zone was not fully checked.",
+      );
+    } else {
+      if (made > 0) {
+        parts.push(
+          `${String(made)} DNS ${made === 1 ? "record was" : "records were"} made or changed.`,
+        );
+      }
+      if (off > 0) {
+        const one = off === 1;
+        parts.push(
+          `${String(off)} ${one ? "thing" : "things"} about the DNS records ${mode === "apply" ? "still " : ""}${one ? "differs" : "differ"} from the file.`,
+        );
+        if (records.extra > 0) {
+          parts.push(
+            "This tool never takes a record out. A person does that, or writes the record into the file.",
+          );
+        }
+      } else {
+        parts.push(
+          `All ${String(total)} DNS records are ${made > 0 ? "now " : ""}as the file says, and the zone holds no other.`,
+        );
+      }
+    }
+  }
   say(parts.join(" "));
 
-  if (unread > 0) return 2;
-  return differing > 0 ? 1 : 0;
+  if (unread > 0 || rules.unread > 0 || records.unread) return 2;
+  return differing > 0 || rules.differing > 0 || records.differing > 0 ? 1 : 0;
 }

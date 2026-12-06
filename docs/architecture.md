@@ -174,6 +174,10 @@ Cloudflare also cleans up a URL before the Worker sees it. That setting is pinne
 
 Built so far: `infra/zone/settings.json` pins 35 settings. 26 are behind Cloudflare's API for single zone settings, and decision record 24 says how. Nine more are in two groups, the bot settings and the URL clean-up, and decision record 31 says how.
 
+The same file holds the zone's rules, by phase. A phase the file names may hold the file's rules and no other. The first rule gives curl and wget the text card at the front door. Decision record 34 says how.
+
+The same file holds the zone's DNS records, in two lists. The tool makes and changes the records that are ours: the DMARC policy, the signing key's fingerprint, and `www` as a CNAME to the bare domain with Cloudflare in front. A third list names what holds no record, which today is the wildcard. It only looks for the records Cloudflare keeps: the site's own record and the ones Email Routing adds. Any other record is a difference, and the tool never takes one out. Decision record 38 says how.
+
 The web analytics beacon and the managed `security.txt` are not in the file. Reading the beacon's setting takes a token for the whole account, and the managed file can't be turned off by itself through the API. Each changes a file the site serves, and every deploy compares each live file with the package before the new version gets traffic. So while either is on, no deploy gets through. Turning them off is a step I do by hand. Record 31 has the rest.
 
 GitHub turns off scheduled jobs in a public repo after 60 days without activity. A weekly job turns them back on through GitHub's API. Each scheduled check also links to its run history, so a stopped job is easy to see.
@@ -235,8 +239,9 @@ Each of these gets tested in Phase 1 before the site claims it.
 7. The weekly job that keeps scheduled jobs turned on.
 8. Uploading a version without traffic for a Worker that has a Durable Object. Cloudflare's docs disagree with each other here. This one waits for the labs.
 
-Where two of these stood on 5 December 2026:
+Where three of these stood on 5 December 2026:
 
+- **Item 1.** The rule is in the zone's file, and the report and the apply can hold it. Only the live zone can show whether a rewrite applies in front of static files. The home page prints the command, and a step after each deploy runs it and compares what it prints with the card.
 - **Item 2.** The deploy is built on it, and the tests play it against a stand-in for Cloudflare. Only the first real deploy can show that Cloudflare does what its docs say. If it doesn't, the deploy fails before the new version gets any traffic.
 - **Item 5.** It works on another project's release: the attestation file on disk is enough, and no login is needed. It still has to run on this site's own package, and from a clean container.
 
