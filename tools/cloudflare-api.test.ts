@@ -74,6 +74,41 @@ describe("where a call goes", () => {
   });
 });
 
+describe("a call about DNS records", () => {
+  test("a new record is sent as JSON, with POST, to the address of the list", async () => {
+    const { asked, fetchIt } = standIn(json(200, {}));
+    await cloudflareApi(TOKEN, ZONE_ID, fetchIt)("POST", "/dns_records", {
+      type: "TXT",
+      name: "_dmarc.example.test",
+    });
+    expect(asked.length).toBe(1);
+    expect(asked[0]?.url).toBe(
+      `https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/dns_records`,
+    );
+    expect(asked[0]?.init.method).toBe("POST");
+    expect(asked[0]?.init.body).toBe(
+      '{"type":"TXT","name":"_dmarc.example.test"}',
+    );
+    expect(headersOf(asked[0]?.init ?? {}).authorization).toBe(
+      `Bearer ${TOKEN}`,
+    );
+  });
+
+  test("a change to one record goes to that record's address", async () => {
+    const { asked, fetchIt } = standIn(json(200, {}));
+    const record = "fedcba9876543210fedcba9876543210";
+    await cloudflareApi(TOKEN, ZONE_ID, fetchIt)(
+      "PATCH",
+      `/dns_records/${record}`,
+      { content: "x" },
+    );
+    expect(asked[0]?.url).toBe(
+      `https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/dns_records/${record}`,
+    );
+    expect(asked[0]?.init.method).toBe("PATCH");
+  });
+});
+
 describe("where the token goes", () => {
   test("in the Authorization header, and not in the address or the body", async () => {
     const { asked, fetchIt } = standIn(json(200, {}));
