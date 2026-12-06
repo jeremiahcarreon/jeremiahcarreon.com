@@ -174,7 +174,7 @@ describe("the deploy workflow", () => {
         ...stepsOf("deploy.yml", "deploy"),
         ...stepsOf("deploy.yml", "commands"),
       ];
-      expect(steps.length).toBe(17);
+      expect(steps.length).toBe(18);
       for (const step of steps) {
         expect(Object.keys(step), text(step.name)).not.toContain("if");
         expect(Object.keys(step), text(step.name)).not.toContain(
