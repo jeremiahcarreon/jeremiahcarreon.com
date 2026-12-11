@@ -164,20 +164,25 @@ test.describe("the Content Security Policy", () => {
     }) => {
       const blocked = await loadWith(page, path, Object.fromEntries(headers));
       expect(blocked).toEqual([]);
-      const fonts = await page.evaluate(() =>
-        [...document.fonts]
-          .filter((font) => font.status === "loaded")
-          .map((font) => font.family.replaceAll('"', ""))
-          .sort(),
-      );
-      expect(fonts).toEqual(["Inter", "Sora"]);
-      // The stylesheet applied: light text on the dark ground, not the
-      // browser's own black on white.
+      const fonts = await page.evaluate(() => [
+        ...new Set(
+          [...document.fonts]
+            .filter((font) => font.status === "loaded")
+            .map((font) => font.family.replaceAll('"', "")),
+        ),
+      ]);
+      // The body font loaded, and nothing but the site's screen fonts.
+      expect(fonts).toContain("Newsreader");
+      for (const font of fonts) {
+        expect(["Newsreader", "Caveat", "JetBrains Mono"]).toContain(font);
+      }
+      // The stylesheet applied: ink on the paper, not the browser's own
+      // black on white.
       const body = await page.locator("body").evaluate((element) => {
         const style = getComputedStyle(element);
         return [style.color, style.backgroundColor];
       });
-      expect(body).toEqual(["rgb(242, 245, 251)", "rgb(11, 16, 32)"]);
+      expect(body).toEqual(["rgb(30, 36, 48)", "rgb(244, 238, 225)"]);
     });
   }
 

@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { addressOf } from "./live-files.ts";
+import { lockIsOn } from "./site-lock.ts";
 
 // deploy.test.ts holds the rules of a deploy. These tests run the command
 // for real. In place of Cloudflare there are two stand-ins: a program
@@ -23,6 +24,16 @@ import { addressOf } from "./live-files.ts";
 
 const repo = join(import.meta.dirname, "..");
 const command = join(import.meta.dirname, "deploy-site.ts");
+
+// The command reads the lock from the site's real settings, as wrangler
+// does. The stand-in for the site follows the same settings, the way
+// Cloudflare would: while the lock is on, the version this command
+// uploads asks every request for a password. So these tests hold in
+// either state, and the day the site opens changes none of them.
+const lockOn =
+  lockIsOn(readFileSync(join(repo, "site", "wrangler.jsonc"), "utf8")) === true;
+/** An address that gets past the lock, for the test of a leak. */
+let leak = "";
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const sumsFor = (files: Record<string, string>) =>
@@ -167,6 +178,11 @@ beforeAll(async () => {
       id = named[2] ?? id;
     }
     const files = state.versions[id] ?? {};
+    if (lockOn && id === NEW && address !== leak) {
+      response.writeHead(401);
+      response.end("This site is not open yet.");
+      return;
+    }
     for (const [path, text] of Object.entries(files)) {
       if (addressOf(path) === address) {
         response.writeHead(200);
@@ -191,6 +207,7 @@ afterAll(() => {
 
 /** A fresh Cloudflare, a folder to upload, and the package's list. */
 function arrange(folder: Record<string, string> = site) {
+  leak = "";
   const dir = mkdtempSync(join(root, "run-"));
   stateFile = join(dir, "state.json");
   const state: State = {
@@ -257,7 +274,9 @@ describe("the deploy command, run for real against stand-ins", () => {
     const { dist, sums } = arrange();
     const result = await run([sums, origin(), "--waits", "0,0"], {}, dist);
     expect(result.out).toContain(
-      "The new version is live, and every file matches the package.",
+      lockOn
+        ? "The new version is live, and every address asks for the password."
+        : "The new version is live, and every file matches the package.",
     );
     expect(result.status).toBe(0);
     expect(readState().history.map(shares)).toEqual([
@@ -324,21 +343,54 @@ describe("the deploy command, run for real against stand-ins", () => {
     expect(new Set(calls.map((call) => call.record)).size).toBe(4);
   });
 
-  test("a folder with one changed file never gets any traffic, and the command ends with 1", async () => {
-    const { dist, sums } = arrange({
-      ...site,
-      "resume.txt": "Another resume.\n",
-    });
+  // Record 34. With the lock on, the command has no password, so it can't
+  // read the files. It checks the lock in their place.
+  test("it says which check it makes, by the lock in the site's settings", async () => {
+    const { dist, sums } = arrange();
     const result = await run([sums, origin(), "--waits", "0,0"], {}, dist);
-    expect(result.status).toBe(1);
-    expect(readState().history.map(shares)).toEqual([
-      "old@100 new@0",
-      "old@100",
-    ]);
-    expect(result.out).toContain(
-      "The new version does not match the package. It gets no traffic.",
-    );
+    const line =
+      "The lock is on in site/wrangler.jsonc. So every address must ask for the password, and the files are not compared.";
+    if (lockOn) expect(result.out).toContain(line);
+    else expect(result.out).not.toContain(line);
   });
+
+  test.runIf(lockOn)(
+    "with the lock on, a new version that leaks one address never gets any traffic, and the command ends with 1",
+    async () => {
+      const { dist, sums } = arrange();
+      leak = "/resume.txt";
+      const result = await run([sums, origin(), "--waits", "0,0"], {}, dist);
+      expect(result.status).toBe(1);
+      expect(readState().history.map(shares)).toEqual([
+        "old@100 new@0",
+        "old@100",
+      ]);
+      expect(result.out).toContain(
+        "  /resume.txt answered with the status 200 to a request with no password. It should be 401.",
+      );
+    },
+  );
+
+  // With the lock on, the files can't be read, so this runs once the site
+  // is open. deploy.test.ts holds the same rule with the lock either way.
+  test.skipIf(lockOn)(
+    "a folder with one changed file never gets any traffic, and the command ends with 1",
+    async () => {
+      const { dist, sums } = arrange({
+        ...site,
+        "resume.txt": "Another resume.\n",
+      });
+      const result = await run([sums, origin(), "--waits", "0,0"], {}, dist);
+      expect(result.status).toBe(1);
+      expect(readState().history.map(shares)).toEqual([
+        "old@100 new@0",
+        "old@100",
+      ]);
+      expect(result.out).toContain(
+        "The new version does not match the package. It gets no traffic.",
+      );
+    },
+  );
 
   test("the log never holds the token, the account's ID, or the address, whichever way wrangler printed them", async () => {
     const { dist, sums } = arrange();

@@ -2,6 +2,8 @@
 
 Status: accepted in Phase 0.
 
+Note, 11 December 2026: in part replaced by [record 34](0034-the-whole-site-is-locked-behind-a-password.md). While the site is locked, every request runs a Worker first.
+
 ## Context
 
 Cloudflare's free plan allows 100,000 Worker requests a day. Cloudflare's docs say a path that runs the Worker first returns an error once that limit is used up. It does not fall back to the static file. The same docs say requests for static files are free and have no limit.

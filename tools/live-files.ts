@@ -68,7 +68,7 @@ export function addressOf(path: string): string | undefined {
 }
 
 /** The files in the list, each with its hash. Undefined if the list is not in shape. */
-function filesIn(sums: string): Map<string, string> | undefined {
+export function filesIn(sums: string): Map<string, string> | undefined {
   // An empty list is refused. The check can't pass on nothing.
   if (!sums.endsWith("\n")) return undefined;
   const files = new Map<string, string>();

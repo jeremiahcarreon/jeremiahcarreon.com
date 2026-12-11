@@ -191,7 +191,7 @@ test.describe("the picture", () => {
     expect(bytes.length).toBeLessThan(150_000);
   });
 
-  test("is not blank: light words on the dark ground, like the site", async ({
+  test("is not blank: dark ink on the paper, like the site", async ({
     page,
     request,
   }) => {
@@ -211,18 +211,19 @@ test.describe("the picture", () => {
       if (!pen) throw new Error("This browser gave no canvas.");
       pen.drawImage(image, 0, 0);
       const { data } = pen.getImageData(0, 0, image.width, image.height);
-      let dark = 0;
-      let light = 0;
+      let ink = 0;
+      let paper = 0;
       for (let at = 0; at < data.length; at += 4) {
         const [red = 0, green = 0, blue = 0] = data.subarray(at, at + 3);
-        if (red < 64 && green < 64 && blue < 64) dark += 1;
-        if (red > 232 && green > 232 && blue > 232) light += 1;
+        if (red < 64 && green < 64 && blue < 64) ink += 1;
+        // The paper is a warm off-white, a little low in blue.
+        if (red > 232 && green > 226 && blue > 212) paper += 1;
       }
       const pixels = data.length / 4;
-      return { dark: dark / pixels, light: light / pixels };
+      return { ink: ink / pixels, paper: paper / pixels };
     }, bytes.toString("base64"));
-    expect(share.dark).toBeGreaterThan(0.5);
-    expect(share.light).toBeGreaterThan(0.02);
+    expect(share.paper).toBeGreaterThan(0.5);
+    expect(share.ink).toBeGreaterThan(0.02);
   });
 
   test("is a photo of the page at /link-preview, as this browser draws it", async ({
@@ -366,20 +367,18 @@ test.describe("the page the picture is a photo of", () => {
     await shown.context().close();
   });
 
-  test("is drawn in the site's two typefaces, both loaded", async ({
-    browser,
-  }) => {
+  test("is drawn in the site's typeface, loaded", async ({ browser }) => {
     const shown = await openPicturePage(browser);
     const loaded = await shown.evaluate(() => {
-      const families: string[] = [];
+      const families = new Set<string>();
       document.fonts.forEach((face) => {
         if (face.status === "loaded") {
-          families.push(face.family.replaceAll('"', ""));
+          families.add(face.family.replaceAll('"', ""));
         }
       });
-      return families.sort();
+      return [...families];
     });
-    expect(loaded).toEqual(["Inter", "Sora"]);
+    expect(loaded).toEqual(["Newsreader"]);
     await shown.context().close();
   });
 

@@ -110,10 +110,23 @@ const years = [...new Set(timeline.map((event) => event.date.slice(0, 4)))];
 
 const events = (page: Page) => page.locator("[data-event]");
 
-/** Scrolls to the foot of the page, and waits two frames for the script to draw. */
+/** Scrolls to the foot of the page, and waits two frames for the line to draw. */
 async function toTheBottom(page: Page): Promise<void> {
   await page.evaluate(async () => {
     window.scrollTo(0, document.documentElement.scrollHeight);
+    for (let frame = 0; frame < 2; frame++) {
+      await new Promise((done) => requestAnimationFrame(done));
+    }
+  });
+}
+
+/**
+ * Opens the home page and waits two frames. A timeline tied to scrolling
+ * starts once the page has drawn its first frame.
+ */
+async function openHome(page: Page): Promise<void> {
+  await page.goto("/");
+  await page.evaluate(async () => {
     for (let frame = 0; frame < 2; frame++) {
       await new Promise((done) => requestAnimationFrame(done));
     }
@@ -250,49 +263,142 @@ test.describe("the timeline, from the posts and the resume", () => {
   });
 });
 
+// The Journal look: one line of pen ink that wanders down the page. Each
+// row draws its own piece of it, and the pieces join. Each event's line
+// swings out toward its date, and its dot sits where the line swings
+// widest. The card sits on the other side.
+
+interface Piece {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+interface Placed {
+  card: { left: number; right: number };
+  date: { left: number; right: number };
+  dot: { x: number; y: number };
+  piece: Piece;
+}
+
+/** Where each row's piece of the line sits, in page coordinates, top to bottom. */
+const piecesOf = (page: Page) =>
+  page.locator("[data-piece]").evaluateAll((all) =>
+    all.map((piece): Piece => {
+      const box = piece.getBoundingClientRect();
+      return {
+        top: box.top + scrollY,
+        bottom: box.bottom + scrollY,
+        left: box.left,
+        right: box.right,
+      };
+    }),
+  );
+
+/** Each event's card or note, its date, its dot, and its piece of the line. */
+const placesOf = (page: Page) =>
+  events(page).evaluateAll((all) =>
+    all.map((event): Placed => {
+      const box = (selector: string) => {
+        const found = event.querySelector(selector);
+        if (!found) throw new Error(`No ${selector} in ${event.id}.`);
+        return found.getBoundingClientRect();
+      };
+      const card = box(".tl-card, .tl-note");
+      const date = box(".tl-date");
+      const dot = box("[data-dot]");
+      const piece = box("[data-piece]");
+      return {
+        card: { left: card.left, right: card.right },
+        date: { left: date.left, right: date.right },
+        dot: { x: dot.left + dot.width / 2, y: dot.top + dot.height / 2 },
+        piece: {
+          top: piece.top,
+          bottom: piece.bottom,
+          left: piece.left,
+          right: piece.right,
+        },
+      };
+    }),
+  );
+
+// In each piece's own box, 160 wide, the line swings out to x 28 on the
+// left or x 132 on the right.
+const SWING = { left: 28 / 160, right: 132 / 160 };
+
 test.describe("the line's shape", () => {
-  test("on a wide screen it runs down the middle, and events take turns left and right", async ({
+  test("every row draws a piece of the line, and the pieces join into one unbroken line", async ({
+    page,
+  }) => {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/");
+      const pieces = await piecesOf(page);
+      expect(pieces.length).toBeGreaterThan(timeline.length);
+      for (const [at, piece] of pieces.entries()) {
+        expect(piece.bottom - piece.top).toBeGreaterThan(0);
+        const next = pieces.at(at + 1);
+        if (!next) continue;
+        // Each piece ends where the next begins, in the same column.
+        expect(Math.abs(next.top - piece.bottom)).toBeLessThan(1);
+        expect(Math.abs(next.left - piece.left)).toBeLessThan(1);
+        expect(Math.abs(next.right - piece.right)).toBeLessThan(1);
+      }
+    }
+  });
+
+  test("on a wide screen it wanders down the middle, out toward each date, with the cards on the other side, turn by turn", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
-    const line = await page.locator("[data-line]").boundingBox();
-    if (!line) throw new Error("no line");
-    const middle = line.x + line.width / 2;
-    const viewport = 1440;
-    expect(Math.abs(middle - viewport / 2)).toBeLessThan(40);
-    const sides = await events(page).evaluateAll(
-      (all, at) =>
-        all.map((event) => {
-          const box = event
-            .querySelector(".tl-card")
-            ?.getBoundingClientRect() ?? { left: 0, right: 0 };
-          if (box.right <= at) return "left";
-          if (box.left >= at) return "right";
-          return "across";
-        }),
-      middle,
-    );
-    expect(sides).toEqual(
-      sides.map((_, at) => (at % 2 === 0 ? "left" : "right")),
-    );
+    const places = await placesOf(page);
+    expect(places).toHaveLength(timeline.length);
+    for (const [at, place] of places.entries()) {
+      const middle = (place.piece.left + place.piece.right) / 2;
+      expect(Math.abs(middle - 720)).toBeLessThan(40);
+      const cardSide = at % 2 === 0 ? "left" : "right";
+      const dateSide = cardSide === "left" ? "right" : "left";
+      // The card and the date sit on opposite sides of the line.
+      if (cardSide === "left") {
+        expect(place.card.right).toBeLessThanOrEqual(place.piece.left);
+        expect(place.date.left).toBeGreaterThanOrEqual(place.piece.right);
+      } else {
+        expect(place.card.left).toBeGreaterThanOrEqual(place.piece.right);
+        expect(place.date.right).toBeLessThanOrEqual(place.piece.left);
+      }
+      // The dot is where the line swings widest, toward the date, at the
+      // middle of the row.
+      const width = place.piece.right - place.piece.left;
+      expect(
+        Math.abs(place.dot.x - (place.piece.left + width * SWING[dateSide])),
+      ).toBeLessThan(2);
+      expect(
+        Math.abs(place.dot.y - (place.piece.top + place.piece.bottom) / 2),
+      ).toBeLessThan(2);
+    }
   });
 
-  test("on a phone it sits at the left, with every event to its right", async ({
+  test("on a phone it wanders down the left edge, with its dots on it, and every event to its right", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
-    const line = await page.locator("[data-line]").boundingBox();
-    if (!line) throw new Error("no line");
-    expect(line.x).toBeLessThan(60);
-    const lefts = await events(page).evaluateAll((all) =>
-      all.map(
-        (event) =>
-          event.querySelector(".tl-card")?.getBoundingClientRect().left ?? 0,
-      ),
-    );
-    for (const left of lefts) expect(left).toBeGreaterThan(line.x + line.width);
+    const places = await placesOf(page);
+    const xs = new Set<number>();
+    for (const [at, place] of places.entries()) {
+      expect(place.piece.left).toBeLessThan(60);
+      expect(place.card.left).toBeGreaterThanOrEqual(place.piece.right);
+      expect(place.date.left).toBeGreaterThanOrEqual(place.piece.right);
+      const width = place.piece.right - place.piece.left;
+      const side = at % 2 === 0 ? "right" : "left";
+      expect(
+        Math.abs(place.dot.x - (place.piece.left + width * SWING[side])),
+      ).toBeLessThan(2);
+      xs.add(Math.round(place.dot.x));
+    }
+    // A wavy line, not a straight border: the dots swing from side to side.
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(16);
   });
 
   for (const width of [320, 390, 1440]) {
@@ -319,24 +425,126 @@ test.describe("motion", () => {
   // A short screen, so some events start below it.
   const SHORT = { width: 390, height: 480 };
 
-  test("an event below the screen fades in once it is scrolled to, and stays", async ({
+  /** Whether a dot is filled with pen blue. */
+  const filled = (page: Page, at: number) =>
+    page
+      .locator("[data-dot]")
+      .nth(at)
+      .evaluate(
+        (dot) => getComputedStyle(dot).backgroundColor === "rgb(47, 77, 160)",
+      );
+
+  /** How much of a row's pen line shows, from 0 to 1, by the clip on it. */
+  const drawn = (page: Page, at: number) =>
+    page
+      .locator("[data-ink]")
+      .nth(at)
+      .evaluate((ink) => {
+        const clip = getComputedStyle(ink).clipPath;
+        if (clip === "none") return 1;
+        // inset(top right bottom left), with the parts after the first
+        // left out when they repeat. Only the bottom changes.
+        const parts: (string | undefined)[] =
+          /inset\(([^)]*)\)/.exec(clip)?.[1]?.split(/\s+/) ?? [];
+        const bottom = parts[2] ?? parts[0] ?? "0%";
+        return 1 - parseFloat(bottom) / 100;
+      });
+
+  test("the pen draws the line as the reader scrolls, fills each dot it reaches, and undraws going back up", async ({
     page,
   }) => {
     await page.setViewportSize(SHORT);
-    await page.goto("/");
-    const last = events(page).last();
-    await expect(last).toHaveCSS("opacity", "0");
-    await last.scrollIntoViewIfNeeded();
-    await expect(last).toHaveCSS("opacity", "1");
+    await openHome(page);
+    const last = (await page.locator("[data-dot]").count()) - 1;
+    const pieces = await page.locator("[data-ink]").count();
+    // The first screen: the foot is not drawn yet. On a short screen the
+    // top of the timeline sits below the pen, so it waits too.
+    expect(await drawn(page, pieces - 1)).toBe(0);
+    expect(await filled(page, last)).toBe(false);
+    await toTheBottom(page);
+    await expect.poll(() => filled(page, last)).toBe(true);
+    await expect.poll(() => drawn(page, 0)).toBe(1);
     await page.evaluate(() => {
       window.scrollTo(0, 0);
     });
-    await expect(last).toHaveCSS("opacity", "1");
+    await expect.poll(() => filled(page, last)).toBe(false);
+    await expect.poll(() => drawn(page, pieces - 1)).toBe(0);
+  });
+
+  test("a dot fills only once the line reaches it", async ({ page }) => {
+    await page.setViewportSize(SHORT);
+    await openHome(page);
+    // Dots from the middle of the page, so the page can scroll both ways
+    // from each one.
+    const count = await page.locator("[data-dot]").count();
+    const middle = Math.floor(count / 2);
+    for (const at of [middle - 1, middle, middle + 1]) {
+      const dot = page.locator("[data-dot]").nth(at);
+      await dot.evaluate((element) => {
+        // Puts the dot just above, then just below, where the pen is.
+        const box = element.getBoundingClientRect();
+        window.scrollTo(0, box.top + scrollY - innerHeight * 0.6 + 12);
+      });
+      await expect.poll(() => filled(page, at)).toBe(true);
+      await dot.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        window.scrollTo(0, box.top + scrollY - innerHeight * 0.6 - 12);
+      });
+      await expect.poll(() => filled(page, at)).toBe(false);
+    }
+  });
+
+  test("nothing moves on the page while the line draws", async ({ page }) => {
+    await page.setViewportSize(SHORT);
+    await openHome(page);
+    const where = () =>
+      page
+        .locator("[data-event], [data-piece], [data-dot]")
+        .evaluateAll((all) =>
+          all.map((element) => {
+            const box = element.getBoundingClientRect();
+            return [box.left, box.top + scrollY, box.width, box.height];
+          }),
+        );
+    const before = await where();
+    await toTheBottom(page);
+    expect(await where()).toEqual(before);
+  });
+
+  test("the line moves only by scroll-driven animation, and only for a browser that has it and a reader who has not asked for less motion", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const places = await page.evaluate(() => {
+      const found: string[] = [];
+      const walk = (rules: CSSRuleList, within: string[]) => {
+        for (const rule of rules) {
+          if (rule instanceof CSSSupportsRule) {
+            walk(rule.cssRules, [...within, `supports ${rule.conditionText}`]);
+          } else if (rule instanceof CSSMediaRule) {
+            walk(rule.cssRules, [...within, `media ${rule.conditionText}`]);
+          } else if (
+            rule instanceof CSSStyleRule &&
+            /animation-timeline|view-timeline/.test(rule.cssText)
+          ) {
+            found.push(within.join(" | "));
+          }
+        }
+      };
+      for (const sheet of document.styleSheets) walk(sheet.cssRules, []);
+      return found;
+    });
+    expect(places.length).toBeGreaterThan(0);
+    for (const place of places) {
+      // The built CSS is minified, so a space may be gone.
+      expect(place).toMatch(/supports \(animation-timeline: ?view\(\)\)/);
+      expect(place).toMatch(/media \(prefers-reduced-motion: ?no-preference\)/);
+    }
   });
 
   test("nothing on the first screen is ever hidden", async ({ page }) => {
     await page.setViewportSize(SHORT);
-    await page.goto("/");
+    await openHome(page);
     const hidden = await events(page).evaluateAll(
       (all) =>
         all
@@ -346,22 +554,7 @@ test.describe("motion", () => {
     expect(hidden).toBe(0);
   });
 
-  test("the line fills down to where the reader is", async ({ page }) => {
-    await page.setViewportSize(SHORT);
-    await page.goto("/");
-    const filled = () =>
-      page.locator("[data-fill]").evaluate((fill) => {
-        const line = fill.parentElement?.getBoundingClientRect();
-        const box = fill.getBoundingClientRect();
-        return line && line.height > 0 ? box.height / line.height : -1;
-      });
-    const atTop = await filled();
-    await toTheBottom(page);
-    await expect.poll(filled).toBeGreaterThan(atTop);
-    expect(atTop).toBeLessThan(1);
-  });
-
-  test("with reduced motion set, nothing moves and everything shows", async ({
+  test("with reduced motion set, the whole line shows drawn, every dot is filled, and nothing moves", async ({
     browser,
   }) => {
     const context = await browser.newContext({
@@ -370,27 +563,19 @@ test.describe("motion", () => {
     });
     const page = await context.newPage();
     await page.goto("/");
-    const states = await events(page).evaluateAll((all) =>
-      all.map((event) => {
-        const style = getComputedStyle(event);
-        return [style.opacity, style.transform, style.transitionDuration];
-      }),
-    );
-    for (const [opacity, transform, duration] of states) {
-      expect(opacity).toBe("1");
-      expect(transform).toBe("none");
-      expect(duration).toBe("0s");
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+    for (let at = 0; at < (await page.locator("[data-ink]").count()); at++) {
+      expect(await drawn(page, at)).toBe(1);
     }
-    const fill = await page
-      .locator("[data-fill]")
-      .evaluate((element) => getComputedStyle(element).transform);
-    expect(fill).toBe("none");
+    for (let at = 0; at < (await page.locator("[data-dot]").count()); at++) {
+      expect(await filled(page, at)).toBe(true);
+    }
+    const states = await events(page).evaluateAll((all) =>
+      all.map((event) => getComputedStyle(event).opacity),
+    );
+    for (const opacity of states) expect(opacity).toBe("1");
     await toTheBottom(page);
-    expect(
-      await page
-        .locator("[data-fill]")
-        .evaluate((element) => getComputedStyle(element).transform),
-    ).toBe("none");
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
     await context.close();
   });
 

@@ -135,7 +135,7 @@ for (const path of [picture.page, resumePdf.page]) {
 async function printBoth(): Promise<{ shot: Buffer; pdf: Buffer }> {
   const browser = await chromium.launch();
   try {
-    const preview = await open(browser, picture.page, ["Inter", "Sora"], {
+    const preview = await open(browser, picture.page, ["Newsreader"], {
       width: picture.width,
       height: picture.height,
     });

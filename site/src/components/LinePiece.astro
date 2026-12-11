@@ -1,0 +1,31 @@
+---
+// One row's piece of the timeline's line: the grey dotted line not yet
+// drawn, and the pen line over it. Each is a box 160 wide and 100 tall
+// that the page stretches to the row, with a stroke that keeps its width.
+// lib/timeline.ts gives the path.
+interface Props {
+  d: string;
+}
+const { d } = Astro.props;
+---
+
+<svg
+  class="tl-piece tl-undrawn"
+  data-piece
+  viewBox="0 0 160 100"
+  preserveAspectRatio="none"
+  aria-hidden="true"
+  focusable="false"
+>
+  <path d={d} vector-effect="non-scaling-stroke"></path>
+</svg>
+<svg
+  class="tl-piece tl-ink"
+  data-ink
+  viewBox="0 0 160 100"
+  preserveAspectRatio="none"
+  aria-hidden="true"
+  focusable="false"
+>
+  <path d={d} vector-effect="non-scaling-stroke"></path>
+</svg>

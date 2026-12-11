@@ -4,6 +4,8 @@ Status: written in Phase 0. Nothing here is built yet, apart from the agent's ma
 
 ## The short version
 
+- For now, the whole site is locked behind a password. A small Worker runs before every file and asks for it. While the lock is on, the daily Worker limit applies to every request, and the deploy checks the lock in place of the files. [Record 34](adr/0034-the-whole-site-is-locked-behind-a-password.md) says why, and how to open the site.
+
 - Pages are static files. Cloudflare serves them without running any of my code. The one exception is the read-before-you-run page for a one-liner, which the Worker builds.
 - One Worker handles the endpoints: the one-liners, the labs, and the page counter.
 - GitHub Actions builds the site, packages it, attests the package, and deploys those same files. Then it checks the live site against the package.

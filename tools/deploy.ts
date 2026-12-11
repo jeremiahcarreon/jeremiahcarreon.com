@@ -12,6 +12,10 @@
 // If anything fails after step 2, the old version is given all the
 // traffic again, and the run fails.
 //
+// While the site is locked behind a password, steps 4 and 6 check the
+// lock in place of the files: every address must answer 401 with no
+// password. site-lock.ts holds that check.
+//
 // This file holds the steps and no more. deploy-site.ts hands it a way to
 // run Cloudflare's tool, wrangler, and a way to ask the site for a file.
 //
@@ -21,6 +25,7 @@
 
 import { hideAddresses } from "./hide-addresses.ts";
 import { checkLiveFiles, inputProblem, type GetBytes } from "./live-files.ts";
+import { checkLockedFiles } from "./site-lock.ts";
 
 /** What one run of Cloudflare's tool, wrangler, gave back. */
 export interface Ran {
@@ -51,6 +56,12 @@ export interface DeployInput {
   say: (line: string) => void;
   /** How long to wait before each new try of a whole comparison, in seconds. */
   waits: readonly number[];
+  /**
+   * True while the site's settings lock it behind a password. The deploy
+   * has no password, so it then checks that every address asks for one,
+   * in place of comparing the files. Record 34 says why.
+   */
+  locked: boolean;
 }
 
 export type Found<T> = ({ ok: true } & T) | { ok: false; why: string };
@@ -278,7 +289,8 @@ export async function deploy(input: DeployInput): Promise<number> {
    */
   const matches = async (headers: Record<string, string>) => {
     for (let round = 0; ; round += 1) {
-      const result = await checkLiveFiles({
+      const check = input.locked ? checkLockedFiles : checkLiveFiles;
+      const result = await check({
         sums,
         origin,
         headers,
@@ -316,11 +328,19 @@ export async function deploy(input: DeployInput): Promise<number> {
   }
 
   // 4. Compare, asking for the new version by header.
+  // With the lock on, every address must ask for the password instead.
+  const { locked } = input;
   say(
-    "Comparing the new version with the package, before it gets any traffic.",
+    locked
+      ? "Checking that the new version asks for the password at every address, before it gets any traffic."
+      : "Comparing the new version with the package, before it gets any traffic.",
   );
   if (!(await matches({ [VERSION_HEADER]: `${made.worker}="${made.id}"` }))) {
-    say("The new version does not match the package. It gets no traffic.");
+    say(
+      locked
+        ? "The new version does not ask for the password at every address. It gets no traffic."
+        : "The new version does not match the package. It gets no traffic.",
+    );
     return putBack();
   }
 
@@ -341,12 +361,24 @@ export async function deploy(input: DeployInput): Promise<number> {
   }
 
   // 6. Compare again, as any visitor would ask.
-  say("Comparing the live site with the package.");
+  say(
+    locked
+      ? "Checking that the live site asks for the password at every address."
+      : "Comparing the live site with the package.",
+  );
   if (!(await matches({}))) {
-    say("The live site does not match the package.");
+    say(
+      locked
+        ? "The live site does not ask for the password at every address."
+        : "The live site does not match the package.",
+    );
     return putBack();
   }
 
-  say("The new version is live, and every file matches the package.");
+  say(
+    locked
+      ? "The new version is live, and every address asks for the password."
+      : "The new version is live, and every file matches the package.",
+  );
   return 0;
 }

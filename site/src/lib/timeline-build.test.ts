@@ -124,19 +124,39 @@ describe("a build from the fixtures", () => {
       ]);
     });
 
-    test("names each chapter once, where it starts", () => {
+    // The Journal look also writes the chapter under each event's date,
+    // so the name shows more than once. The heading on the line is once.
+    test("heads each chapter once on the line, where it starts", () => {
       const html = read("index.html");
-      expect(html.split("Fixture chapter one")).toHaveLength(2);
-      expect(html.split("Fixture chapter two")).toHaveLength(2);
-      expect(html.indexOf("Fixture chapter one")).toBeLessThan(
-        html.indexOf('data-event="fixture-alpha"'),
-      );
-      expect(html.indexOf("Fixture chapter two")).toBeGreaterThan(
-        html.indexOf('data-event="fixture-charlie"'),
-      );
-      expect(html.indexOf("Fixture chapter two")).toBeLessThan(
-        html.indexOf('data-event="fixture-delta"'),
-      );
+      const headings = [
+        ...html.matchAll(
+          /<li class="tl-row tl-grid tl-chapter"[^>]*>[\s\S]*?<p[^>]*>([^<]*)<\/p>/g,
+        ),
+      ];
+      expect(headings.map((heading) => heading[1])).toEqual([
+        "Fixture chapter one",
+        "Fixture chapter two",
+      ]);
+      const [one, two] = headings.map((heading) => heading.index);
+      expect(one).toBeLessThan(html.indexOf('data-event="fixture-alpha"'));
+      expect(two).toBeGreaterThan(html.indexOf('data-event="fixture-charlie"'));
+      expect(two).toBeLessThan(html.indexOf('data-event="fixture-delta"'));
+    });
+
+    test("writes each event's chapter under its date, and none for an event with no chapter", () => {
+      const html = read("index.html");
+      const under = (slug: string) => {
+        const from = html.indexOf(`data-event="${slug}"`);
+        const to = html.indexOf("</li>", from);
+        return /class="tl-chapter-name"[^>]*>([^<]*)</.exec(
+          html.slice(from, to),
+        )?.[1];
+      };
+      expect(under("fixture-alpha")).toBe("Fixture chapter one");
+      expect(under("fixture-bravo")).toBe("Fixture chapter one");
+      expect(under("fixture-marker")).toBe("Fixture chapter one");
+      expect(under("fixture-charlie")).toBeUndefined();
+      expect(under("fixture-delta")).toBe("Fixture chapter two");
     });
 
     test("lets a reader jump to each year, and last to the newest event", () => {

@@ -107,6 +107,12 @@ class Cloudflare {
   instead: (args: string[]) => Answer | undefined = () => undefined;
   /** True for a request the site answers with "in trouble", by the header it came with. */
   inTrouble: (header: string) => boolean = () => false;
+  /** True when each upload from now on is locked behind a password. */
+  lockUploads = false;
+  /** The versions that are locked. */
+  readonly lockedVersions = new Set<string>();
+  /** True for an address that gets past the lock, by the header it came with. */
+  leaks: (address: string, header: string) => boolean = () => false;
 
   private clock = 0;
   private uploads = 0;
@@ -162,6 +168,7 @@ class Cloudflare {
       this.uploads += 1;
       const id = this.uploads === 1 ? NEW : NEW.replaceAll("2", "4");
       this.versions.set(id, { ...this.folder });
+      if (this.lockUploads) this.lockedVersions.add(id);
       return {
         code: 0,
         out: `Uploaded ${WORKER} (1.00 sec)\nWorker Version ID: ${id}\n`,
@@ -225,6 +232,14 @@ class Cloudflare {
     if (this.inTrouble(header)) {
       return Promise.resolve({ status: 503, body: Buffer.from("") });
     }
+    // A locked version asks every request for the password. The deploy
+    // never sends one.
+    if (this.lockedVersions.has(id) && !this.leaks(address, header)) {
+      return Promise.resolve({
+        status: 401,
+        body: Buffer.from("This site is not open yet."),
+      });
+    }
     for (const [path, text] of Object.entries(files)) {
       if (addressOf(path) === address) {
         const sent = byHeader ? text : this.onTheWay(path, text);
@@ -285,6 +300,7 @@ function input(cloudflare: Cloudflare, more: Partial<DeployInput> = {}) {
     wait: cloudflare.wait,
     say: cloudflare.say,
     waits,
+    locked: false,
     ...more,
   };
 }
@@ -587,6 +603,82 @@ describe("a site that stops matching once the new version is live", () => {
       `  wrangler | Deployed ${WORKER} (0.50 sec)`,
       `The old version, ${OLD}, has all the traffic.`,
     ]);
+  });
+});
+
+// Record 34. While wrangler.jsonc holds the lock's hash, every address
+// asks for a password, and the deploy has none. So it checks the lock in
+// place of the files: every address in the package must answer 401, on
+// the new version before it gets traffic and again once it is live.
+describe("a package with the lock on", () => {
+  const lockedSite = () => {
+    const cloudflare = new Cloudflare();
+    cloudflare.lockUploads = true;
+    return cloudflare;
+  };
+
+  test("goes live when every address asks for the password, before and after it gets traffic", async () => {
+    const cloudflare = lockedSite();
+    expect(await deploy(input(cloudflare, { locked: true }))).toBe(0);
+    expect(cloudflare.traffic()).toEqual(["old@100 new@0", "new@100"]);
+    const asked = cloudflare.asked.map((one) => one.address);
+    // Every file of the package, asked once with the header and once without.
+    expect(asked).toHaveLength(2 * Object.keys(site).length);
+    expect(cloudflare.asked.every((one) => one.answered === NEW)).toBe(true);
+  });
+
+  test("says that it checks the lock, and that the lock holds", async () => {
+    const cloudflare = lockedSite();
+    await deploy(input(cloudflare, { locked: true }));
+    expect(cloudflare.said).toContain(
+      "Checking that the new version asks for the password at every address, before it gets any traffic.",
+    );
+    expect(cloudflare.said).toContain(
+      "Checking that the live site asks for the password at every address.",
+    );
+    expect(cloudflare.said.at(-1)).toBe(
+      "The new version is live, and every address asks for the password.",
+    );
+  });
+
+  test("a new version that leaks one address never gets traffic, and the run fails", async () => {
+    const cloudflare = lockedSite();
+    cloudflare.leaks = (address) => address === "/resume.txt";
+    expect(await deploy(input(cloudflare, { locked: true }))).toBe(1);
+    expect(cloudflare.traffic()).toEqual(["old@100 new@0", "old@100"]);
+    expect(cloudflare.waited).toEqual(waits);
+    expect(cloudflare.said).toContain(
+      "  /resume.txt answered with the status 200 to a request with no password. It should be 401.",
+    );
+    expect(cloudflare.said).toContain(
+      "The new version does not ask for the password at every address. It gets no traffic.",
+    );
+  });
+
+  test("a live site that leaks one address gets the old version back, and the run fails", async () => {
+    const cloudflare = lockedSite();
+    cloudflare.leaks = (address, header) => header === "" && address === "/";
+    expect(await deploy(input(cloudflare, { locked: true }))).toBe(1);
+    expect(cloudflare.traffic()).toEqual([
+      "old@100 new@0",
+      "new@100",
+      "old@100",
+    ]);
+    expect(cloudflare.said).toContain(
+      "The live site does not ask for the password at every address.",
+    );
+  });
+
+  test("a locked version fails the usual comparison, when the lock is not on in the settings", async () => {
+    const cloudflare = lockedSite();
+    expect(await deploy(input(cloudflare, { locked: false }))).toBe(1);
+    expect(cloudflare.live()).toBe("old@100");
+  });
+
+  test("an open version fails the lock check, when the lock is on in the settings", async () => {
+    const cloudflare = new Cloudflare();
+    expect(await deploy(input(cloudflare, { locked: true }))).toBe(1);
+    expect(cloudflare.live()).toBe("old@100");
   });
 });
 
