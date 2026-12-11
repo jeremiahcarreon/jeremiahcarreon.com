@@ -23,6 +23,9 @@
 // the deploy failed and Cloudflare did not confirm that the old version
 // is back.
 //
+// While site/wrangler.jsonc locks the site behind a password, the
+// comparisons check the lock in place of the files. Record 34 says why.
+//
 // The steps are in deploy.ts.
 
 import { execFileSync, spawn } from "node:child_process";
@@ -33,6 +36,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { deploy, type Ran } from "./deploy.ts";
 import { hideValues } from "./hide-addresses.ts";
 import { requestBytesWithin } from "./request.ts";
+import { lockIsOn } from "./site-lock.ts";
 
 const USAGE =
   "Give the list of hashes and the site, like: node tools/deploy-site.ts SHA256SUMS https://example.com [--waits 5,10,15,30,60]";
@@ -145,9 +149,16 @@ function commitNow(): string | undefined {
 const [sumsFile, origin, ...rest] = process.argv.slice(2);
 const waits = waitsFrom(rest);
 const sums = sumsFile === undefined ? undefined : textOf(sumsFile);
+// The same settings wrangler uploads with say whether the site is locked.
+const locked = lockIsOn(textOf(join(SITE, "wrangler.jsonc")) ?? "");
 
 if (sums === undefined || origin === undefined || waits === undefined) {
   console.error(USAGE);
+  process.exitCode = 2;
+} else if (locked === undefined) {
+  console.error(
+    "site/wrangler.jsonc can't be read, so it is not clear whether the site is locked. Nothing was deployed.",
+  );
   process.exitCode = 2;
 } else if (
   !process.env.CLOUDFLARE_API_TOKEN ||
@@ -158,8 +169,14 @@ if (sums === undefined || origin === undefined || waits === undefined) {
   process.exitCode = 2;
 } else {
   const scratch = mkdtempSync(join(tmpdir(), "deploy-site-"));
+  if (locked) {
+    console.log(
+      "The lock is on in site/wrangler.jsonc. So every address must ask for the password, and the files are not compared.",
+    );
+  }
   try {
     process.exitCode = await deploy({
+      locked,
       // A commit that git can't name fails the check in deploy.ts.
       commit: commitNow() ?? "",
       sums,

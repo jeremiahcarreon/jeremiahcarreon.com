@@ -37,11 +37,31 @@ describe("how Cloudflare is told to serve the site", () => {
       "assets",
       "compatibility_date",
       "dependencies_instrumentation",
+      "main",
       "name",
       "preview_urls",
       "routes",
+      "vars",
       "workers_dev",
     ]);
+  });
+
+  // Record 34. The lock runs before any file is served, so no address
+  // gets past it.
+  test("the lock runs first, for every address", () => {
+    expect(settings().main).toBe("./src/lock/worker.ts");
+    const assets = settings().assets;
+    expect(isRecord(assets) && assets.binding).toBe("ASSETS");
+    expect(isRecord(assets) && assets.run_worker_first).toBe(true);
+  });
+
+  // The hash of the owner's password. It is not a secret. An empty value
+  // opens the site, so this test changes the day the site opens.
+  test("the lock is on, with the hash of the owner's password, and nothing else is set", () => {
+    expect(settings().vars).toEqual({
+      LOCK_PASSWORD_SHA256:
+        "0ebfe4fde2490fb16ac00e5d6ca896cfe636543f2fab9d3ecdaf217d2bed8504",
+    });
   });
 
   // Wrangler would otherwise send Cloudflare the names and versions of
@@ -53,6 +73,8 @@ describe("how Cloudflare is told to serve the site", () => {
   test("every page is a static file, served with no slash at the end, and a missing one gets the 404 page", () => {
     expect(settings().assets).toEqual({
       directory: "./dist",
+      binding: "ASSETS",
+      run_worker_first: true,
       html_handling: "drop-trailing-slash",
       not_found_handling: "404-page",
     });

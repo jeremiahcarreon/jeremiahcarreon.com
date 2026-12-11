@@ -639,6 +639,18 @@ test.describe("for every visitor", () => {
   }) => {
     await open(page);
     await dots(page).nth(5).click();
+    // The end of the job, once it has landed. A color part way through a
+    // fade is not what a reader is left with, and a busy machine can catch
+    // one. Any move that never ends is let be.
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every(
+          (one) =>
+            one.playState !== "running" ||
+            one.effect?.getComputedTiming().endTime === Infinity,
+        ),
+    );
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

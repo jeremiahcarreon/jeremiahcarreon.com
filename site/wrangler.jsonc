@@ -4,9 +4,20 @@
 {
   "name": "jeremiahcarreon-com",
   "compatibility_date": "2026-11-19",
-  // Every page is a static file. There is no Worker script.
+  // A small Worker locks the whole site behind a password. It runs before
+  // any file is served, and hands each request that has the password to
+  // the files. Record 34 says why.
+  "main": "./src/lock/worker.ts",
+  // The SHA-256 of the lock's password. It is not a secret, because the
+  // password is long and random. An empty value opens the site.
+  "vars": {
+    "LOCK_PASSWORD_SHA256": "0ebfe4fde2490fb16ac00e5d6ca896cfe636543f2fab9d3ecdaf217d2bed8504",
+  },
+  // Every page is a static file, served through the lock.
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
     // A page is built as short.html and served at /short. The addresses
     // /short/ and /short.html are sent on to /short.
     "html_handling": "drop-trailing-slash",
