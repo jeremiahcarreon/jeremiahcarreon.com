@@ -36,7 +36,7 @@ test.describe("the home page's head", () => {
     });
   });
 
-  test("the description block is data, and the page runs only the stage's one script file", async ({
+  test("the description block is data, and the page fetches no script file", async ({
     page,
   }) => {
     const scripts: string[] = [];
@@ -44,12 +44,9 @@ test.describe("the home page's head", () => {
       if (request.resourceType() === "script") scripts.push(request.url());
     });
     await page.goto("/");
-    expect(scripts.map((url) => new URL(url).pathname)).toEqual([
-      expect.stringMatching(/^\/_astro\/[^/]+\.js$/),
-    ]);
+    expect(scripts).toEqual([]);
     const runnable = page.locator('script:not([type="application/ld+json"])');
-    await expect(runnable).toHaveCount(1);
-    await expect(runnable).toHaveAttribute("src", /^\/_astro\//);
+    await expect(runnable).toHaveCount(0);
   });
 
   test("a hostile value could not break out of the description block", async ({

@@ -16,18 +16,17 @@ test("asks no other host for anything", async ({ page, baseURL }) => {
   expect(outside).toEqual([]);
 });
 
-test("runs one script, a file of this site's, and nothing written into the page", async ({
-  page,
-}) => {
+// The line draws itself with CSS alone, as the page scrolls. The data
+// block for search engines is read, never run.
+test("runs no script at all", async ({ page }) => {
   await page.goto("/");
-  const scripts = page.locator('script:not([type="application/ld+json"])');
-  await expect(scripts).toHaveCount(1);
-  expect(await scripts.getAttribute("src")).toMatch(/^\/_astro\/[^/]+\.js$/);
+  await expect(
+    page.locator('script:not([type="application/ld+json"])'),
+  ).toHaveCount(0);
 });
 
-// The script draws the line's fill through the browser's style object.
-// The Content Security Policy allows that. It blocks style written into
-// the page, and the page is sent with none.
+// The Content Security Policy blocks style written into the page, and the
+// page is sent with none.
 test("is sent with no style written into it, so a strict policy can allow styles by file", async ({
   request,
 }) => {
@@ -36,9 +35,9 @@ test("is sent with no style written into it, so a strict policy can allow styles
   expect(html).not.toMatch(/\sstyle=/);
 });
 
-// Once the script has run, the one style it may set is the fill's. A new
-// script that writes styles onto anything else turns this red.
-test("after loading and scrolling, has no style element, and a style only on the line's fill", async ({
+// After the line has drawn and undrawn, nothing has a style written onto
+// it. A new script that writes styles onto anything turns this red.
+test("after loading and scrolling, has no style element and no style on any element", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 480 });
@@ -58,12 +57,7 @@ test("after loading and scrolling, has no style element, and a style only on the
   const styled = await page
     .locator("[style]")
     .evaluateAll((all) => all.map((element) => element.outerHTML));
-  expect(styled).toHaveLength(1);
-  expect(
-    await page
-      .locator("[style]")
-      .evaluate((element) => element.hasAttribute("data-fill")),
-  ).toBe(true);
+  expect(styled).toEqual([]);
 });
 
 test("reads with JavaScript off: my name, my one line, and my email address", async ({

@@ -312,13 +312,14 @@ test.describe("the resume page", () => {
     expect(await page.locator("style").count()).toBe(0);
     expect(await page.locator("[style]").count()).toBe(0);
     await page.evaluate(() => document.fonts.ready);
-    const loaded = await page.evaluate(() =>
-      [...document.fonts]
-        .filter((font) => font.status === "loaded")
-        .map((font) => font.family.replaceAll('"', ""))
-        .sort(),
-    );
-    expect(loaded).toEqual(["Inter", "Sora"]);
+    const loaded = await page.evaluate(() => [
+      ...new Set(
+        [...document.fonts]
+          .filter((font) => font.status === "loaded")
+          .map((font) => font.family.replaceAll('"', "")),
+      ),
+    ]);
+    expect(loaded).toEqual(["Newsreader"]);
   });
 
   test("the keyboard reaches every link in page order, and focus is visible", async ({

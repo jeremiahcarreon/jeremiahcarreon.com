@@ -180,16 +180,17 @@ test.describe("the stage page", () => {
     }
   });
 
-  test("uses its own two fonts, Inter and Sora", async ({ page }) => {
+  test("uses the site's own font, Newsreader", async ({ page }) => {
     await page.goto(STAGE);
     await page.evaluate(() => document.fonts.ready);
-    const loaded = await page.evaluate(() =>
-      [...document.fonts]
-        .filter((font) => font.status === "loaded")
-        .map((font) => font.family.replaceAll('"', ""))
-        .sort(),
-    );
-    expect(loaded).toEqual(["Inter", "Sora"]);
+    const loaded = await page.evaluate(() => [
+      ...new Set(
+        [...document.fonts]
+          .filter((font) => font.status === "loaded")
+          .map((font) => font.family.replaceAll('"', "")),
+      ),
+    ]);
+    expect(loaded).toEqual(["Newsreader"]);
   });
 });
 

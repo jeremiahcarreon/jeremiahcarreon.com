@@ -14,6 +14,13 @@ interface Props {
   bare?: boolean;
   /** A slimmer bar and foot, for a page that has to stay one screen. */
   tight?: boolean;
+  /** Faint ruled lines on the paper. The home page has them. */
+  ruled?: boolean;
+  /**
+   * The font files the first screen needs, by name in /fonts, loaded
+   * early. Every page's first screen has the body text and a heading.
+   */
+  fonts?: string[];
 }
 
 const {
@@ -23,6 +30,8 @@ const {
   structuredData,
   bare = false,
   tight = false,
+  ruled = false,
+  fonts = ["newsreader-400", "newsreader-600"],
 } = Astro.props;
 
 // The address search engines should file this page under. A page that
@@ -81,22 +90,17 @@ const name = `${profile.firstName} ${profile.lastName}`;
     )}
     {dataBlock && <script type="application/ld+json" set:html={dataBlock} />}
     <slot name="head" />
-    <link
-      rel="preload"
-      href="/fonts/inter.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <link
-      rel="preload"
-      href="/fonts/sora.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
+    {fonts.map((font) => (
+      <link
+        rel="preload"
+        href={`/fonts/${font}.woff2`}
+        as="font"
+        type="font/woff2"
+        crossorigin
+      />
+    ))}
   </head>
-  <body class:list={{ tight }}>
+  <body class:list={{ tight, ruled }}>
     {!bare && (
       <header class="bar">
         <div class="wrap bar-in">

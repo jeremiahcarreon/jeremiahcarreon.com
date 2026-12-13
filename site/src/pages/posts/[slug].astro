@@ -46,7 +46,12 @@ if (problems.length > 0) {
 }
 ---
 
-<Base title={`${title}, ${resume.name}`} description={summary} noindex={review}>
+<Base
+  title={`${title}, ${resume.name}`}
+  description={summary}
+  noindex={review}
+  fonts={["newsreader-400", "newsreader-600", "caveat-700"]}
+>
   <link
     slot="head"
     rel="alternate"
@@ -59,7 +64,7 @@ if (problems.length > 0) {
       <a class="post-back" href={`/#${entry.id}`}>
         Back to the timeline
       </a>
-      <p class="post-when">{when}</p>
+      <p class="post-when hand">{when}</p>
       <h1>{title}</h1>
       <p class="lead">{summary}</p>
       <div class="prose">
@@ -72,16 +77,16 @@ if (problems.length > 0) {
       <div class="pager">
         {earlier && (
           <a class="pager-link pager-earlier" rel="prev" href={earlier.page}>
-            <span class="pager-dir">Earlier</span>
-            <span class="pager-when">{earlier.when}</span>
+            <span class="pager-dir hand">Earlier</span>
+            <span class="pager-when hand">{earlier.when}</span>
             <span class="pager-title">{earlier.title}</span>
             <span class="pager-summary">{earlier.summary}</span>
           </a>
         )}
         {later && (
           <a class="pager-link pager-later" rel="next" href={later.page}>
-            <span class="pager-dir">Later</span>
-            <span class="pager-when">{later.when}</span>
+            <span class="pager-dir hand">Later</span>
+            <span class="pager-when hand">{later.when}</span>
             <span class="pager-title">{later.title}</span>
             <span class="pager-summary">{later.summary}</span>
           </a>
@@ -92,9 +97,9 @@ if (problems.length > 0) {
 </Base>
 
 <style>
-  /* A reading column. The words are the product. */
+  /* A reading column on plain paper. The words are the product. */
   .post-page {
-    max-width: calc(720px + 64px);
+    max-width: calc(760px + 64px);
   }
 
   .post-back {
@@ -102,30 +107,34 @@ if (problems.length > 0) {
     align-items: center;
     min-height: 44px;
     margin-top: 16px;
-    font-weight: 600;
+    font-size: 17px;
   }
 
   .post-when {
-    margin-top: 20px;
+    margin-top: 24px;
     color: var(--accent);
-    font: 600 15px / 1.3 var(--head);
   }
 
   .post h1 {
-    margin: 8px 0 16px;
-    font: 800 clamp(32px, 5vw, 46px) / 1.1 var(--head);
+    margin: 4px 0 0;
+    font-size: clamp(30px, 6vw, 42px);
+    line-height: 1.1;
+    letter-spacing: -0.01em;
   }
 
   .lead {
+    margin-top: 20px;
     color: var(--quiet);
-    font-size: 21px;
+    font-size: 22px;
+    font-style: italic;
     line-height: 1.5;
   }
 
   .prose {
-    margin-top: 32px;
-    font-size: 18px;
-    line-height: 1.7;
+    margin-top: 28px;
+    color: #2b3240;
+    font-size: 20px;
+    line-height: 1.6;
   }
 
   .prose :global(:is(p, ul, ol, pre, figure, blockquote, audio, video)) {
@@ -134,12 +143,16 @@ if (problems.length > 0) {
 
   .prose :global(h2) {
     margin: 1.8em 0 0.5em;
-    font: 700 28px / 1.25 var(--head);
+    color: var(--ink);
+    font-size: 28px;
+    line-height: 1.25;
   }
 
   .prose :global(h3) {
     margin: 1.6em 0 0.4em;
-    font: 700 22px / 1.3 var(--head);
+    color: var(--ink);
+    font-size: 23px;
+    line-height: 1.3;
   }
 
   .prose :global(li + li) {
@@ -150,23 +163,26 @@ if (problems.length > 0) {
     padding-left: 18px;
     border-left: 3px solid var(--accent);
     color: var(--quiet);
+    font-style: italic;
   }
 
   .prose :global(code) {
-    padding: 0.1em 0.35em;
-    border-radius: 6px;
+    padding: 0.1em 0.3em;
+    border-radius: var(--radius);
     background: var(--raised);
-    font-size: 0.88em;
+    font-size: 0.8em;
   }
 
+  /* Code on the darker paper, with a thin border. */
   .prose :global(pre) {
-    padding: 16px 20px;
+    padding: 18px 20px;
     overflow-x: auto;
     border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--panel);
-    font-size: 15px;
-    line-height: 1.6;
+    border-radius: var(--radius);
+    background: var(--raised);
+    color: var(--ink);
+    font-size: 13.5px;
+    line-height: 1.7;
   }
 
   .prose :global(pre code) {
@@ -181,8 +197,8 @@ if (problems.length > 0) {
     width: 100%;
     margin: 0 0 1.2em;
     border-collapse: collapse;
-    font-size: 16px;
-    line-height: 1.5;
+    font-size: 17px;
+    line-height: 1.45;
   }
 
   .prose :global(:is(th, td)) {
@@ -194,17 +210,15 @@ if (problems.length > 0) {
   }
 
   .prose :global(th) {
-    border-bottom-color: var(--line-strong);
-    color: var(--quiet);
-    font: 600 14px / 1.3 var(--head);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    border-bottom: 2px solid var(--ink);
+    color: var(--ink);
+    font-weight: 600;
   }
 
-  /* Code colors, from the site's palette. Prism marks each token with a
-     class when the site is built. */
+  /* Code colors, from the pen and the paper. Prism marks each token with
+     a class when the site is built. */
   .prose :global(.token:is(.comment, .prolog, .doctype, .cdata)) {
-    color: var(--dim);
+    color: #6b6558;
     font-style: italic;
   }
 
@@ -212,18 +226,23 @@ if (problems.length > 0) {
     color: var(--accent);
   }
 
+  .prose :global(.token:is(.variable, .property, .attr-name)) {
+    color: #9a3b2e;
+  }
+
   .prose :global(.token:is(.string, .char, .attr-value, .regex, .url)) {
     color: var(--good);
   }
 
-  .prose
-    :global(
-      .token:is(.function, .class-name, .number, .boolean, .constant, .tag)
-    ) {
-    color: var(--coral);
+  .prose :global(.token:is(.number, .boolean, .constant, .function)) {
+    color: #8a5a14;
   }
 
-  .prose :global(.token:is(.punctuation, .operator, .attr-name, .property)) {
+  .prose :global(.token:is(.class-name, .tag)) {
+    color: #246a6a;
+  }
+
+  .prose :global(.token:is(.punctuation, .operator)) {
     color: var(--quiet);
   }
 
@@ -243,69 +262,76 @@ if (problems.length > 0) {
   .prose :global(img) {
     max-width: 100%;
     height: auto;
-    border-radius: 12px;
   }
 
   .prose :global(figcaption) {
     margin-top: 8px;
     color: var(--dim);
-    font-size: 15px;
+    font-size: 16px;
+    font-style: italic;
   }
 
-  /* The browser draws the controls. Ask for its dark ones. */
   .prose :global(:is(audio, video)) {
     display: block;
     width: 100%;
-    color-scheme: dark;
   }
 
   .prose :global(video) {
     aspect-ratio: 16 / 9;
     border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--panel);
+    background: var(--raised);
   }
 
-  /* Earlier and Later: two large buttons, side by side, stacked on a phone. */
+  /* Earlier and Later: two large cards, side by side, tilted opposite
+     ways. On a phone they stack. */
   .pager {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
     margin-top: 56px;
   }
 
   .pager-link {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
     min-height: 168px;
-    padding: 22px 24px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius);
+    padding: 20px 24px;
+    border: 1px solid var(--line);
     background: var(--panel);
-    color: var(--text);
+    box-shadow: var(--card-shadow);
+    color: var(--ink);
     text-decoration: none;
+    transition:
+      rotate 180ms ease-out,
+      translate 180ms ease-out,
+      box-shadow 180ms ease-out;
   }
 
-  .pager-link:hover {
-    border-color: var(--accent);
+  .pager-link:is(:hover, :focus-visible) {
+    rotate: 0deg;
+    translate: 0 -3px;
+    box-shadow: var(--card-shadow-up);
+    color: var(--ink);
   }
 
   .pager-earlier {
     grid-column: 1;
+    rotate: -0.5deg;
   }
 
   .pager-later {
     grid-column: 2;
     align-items: flex-end;
+    rotate: 0.5deg;
     text-align: right;
   }
 
-  .pager-dir {
+  .pager-dir,
+  .pager-when {
     color: var(--accent);
-    font: 700 13px / 1.3 var(--head);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 26px;
+    line-height: 1.1;
   }
 
   .pager-earlier .pager-dir::before {
@@ -316,29 +342,33 @@ if (problems.length > 0) {
     content: " →" / "";
   }
 
-  .pager-when {
-    color: var(--dim);
-    font-size: 14px;
-  }
-
   .pager-title {
-    font: 700 20px / 1.3 var(--head);
+    margin-top: 4px;
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.2;
   }
 
   .pager-summary {
+    margin-top: 2px;
     color: var(--quiet);
-    font-size: 15px;
+    font-size: 16px;
+    line-height: 1.45;
   }
 
   @media (max-width: 720px) {
     .pager {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .pager-later {
       grid-column: 1;
       align-items: flex-start;
       text-align: left;
+    }
+
+    .prose {
+      font-size: 19px;
     }
   }
 </style>

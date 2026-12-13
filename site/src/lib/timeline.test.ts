@@ -6,7 +6,10 @@ import {
   markersFromJobs,
   mediaProblems,
   neighboursOf,
+  dotAt,
+  linePath,
   rowsOf,
+  TILTS,
   yearsOf,
   type Entry,
   type TimelineEvent,
@@ -283,6 +286,44 @@ describe("the rows of the line", () => {
     ).toEqual(["left", "right", "left", "right", "left", "right"]);
   });
 
+  // The Journal look. The line swings out toward the date, which sits on
+  // the other side from the card.
+  test("an event's line swings toward its date, away from its card", () => {
+    expect(
+      rows.flatMap((row) =>
+        row.kind === "event" ? [`${row.side} ${row.swing}`] : [],
+      ),
+    ).toEqual([
+      "left right",
+      "right left",
+      "left right",
+      "right left",
+      "left right",
+      "right left",
+    ]);
+  });
+
+  test("each card tilts a little, between -0.7 and 0.7 degrees, and no two cards in a row tilt the same", () => {
+    const tilts = rows.flatMap((row) =>
+      row.kind === "event" ? [TILTS[row.tilt]] : [],
+    );
+    for (const tilt of tilts) {
+      expect(tilt).toBeGreaterThanOrEqual(-0.7);
+      expect(tilt).toBeLessThanOrEqual(0.7);
+    }
+    for (const [at, tilt] of tilts.entries()) {
+      if (at > 0) expect(tilt).not.toBe(tilts[at - 1]);
+    }
+    expect(new Set(tilts).size).toBeGreaterThan(2);
+  });
+
+  test("the tilts follow the events, not the year and chapter rows between them", () => {
+    const tilts = rows.flatMap((row) =>
+      row.kind === "event" ? [row.tilt] : [],
+    );
+    expect(tilts).toEqual(tilts.map((_tilt, at) => at % TILTS.length));
+  });
+
   test("the years to jump to are each year once, oldest first", () => {
     expect(yearsOf(events)).toEqual([2001, 2002, 2006, 2007]);
   });
@@ -290,6 +331,70 @@ describe("the rows of the line", () => {
   test("an empty timeline has no rows and no years", () => {
     expect(rowsOf([])).toEqual([]);
     expect(yearsOf([])).toEqual([]);
+  });
+});
+
+// Each row draws its own piece of the line, in a box 160 wide and 100
+// tall that the page stretches to the row. Every piece starts and ends at
+// the middle, going straight down, so the pieces join into one unbroken
+// line, whatever the number of rows and however tall each one is.
+describe("the piece of the line in each row", () => {
+  /** The numbers in a path, as [x, y] pairs. */
+  const points = (path: string) => {
+    const numbers = (path.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+    const pairs: [number, number][] = [];
+    for (let at = 0; at < numbers.length; at += 2) {
+      pairs.push([numbers[at] ?? NaN, numbers[at + 1] ?? NaN]);
+    }
+    return pairs;
+  };
+
+  test("a row with no event is a straight line down the middle", () => {
+    expect(linePath({ kind: "chapter", name: "One" })).toBe("M80 0 V100");
+    expect(linePath({ kind: "year", year: 2001, afterGap: false })).toBe(
+      "M80 0 V100",
+    );
+  });
+
+  test("a year after skipped years breaks the line, with two short strokes across the break", () => {
+    const path = linePath({ kind: "year", year: 2006, afterGap: true });
+    expect(path).toBe("M80 0 V34 M80 54 V100 M70 38 L90 30 M70 58 L90 50");
+  });
+
+  test.each([
+    ["right", 132],
+    ["left", 28],
+  ] as const)(
+    "an event that swings %s leaves the middle at the top, reaches x %i at the middle of the row, and comes back at the bottom",
+    (swing, x) => {
+      const event = eventsFrom([entry("a", "2001-03-01")]).at(0);
+      if (!event) throw new Error("No event.");
+      const path = linePath({
+        kind: "event",
+        event,
+        side: swing === "right" ? "left" : "right",
+        swing,
+        tilt: 0,
+      });
+      expect(path).toBe(
+        `M80 0 C80 25 ${String(x)} 25 ${String(x)} 50 S80 75 80 100`,
+      );
+      const all = points(path);
+      // Starts and ends in the middle.
+      expect(all[0]).toEqual([80, 0]);
+      expect(all.at(-1)).toEqual([80, 100]);
+      // Straight down at the start, at the swing, and at the end: each
+      // control point shares its x with the point it leaves or meets.
+      expect(all[1]?.[0]).toBe(80);
+      expect(all[2]?.[0]).toBe(x);
+      expect(all[3]).toEqual([x, 50]);
+      expect(all[4]?.[0]).toBe(80);
+    },
+  );
+
+  test("the dot sits where the line swings widest, as a share of the box", () => {
+    expect(dotAt("right")).toBe(132 / 160);
+    expect(dotAt("left")).toBe(28 / 160);
   });
 });
 

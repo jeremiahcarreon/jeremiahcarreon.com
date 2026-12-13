@@ -29,10 +29,28 @@ export interface TimelineEvent {
   review: boolean;
 }
 
+type Side = "left" | "right";
+
 export type Row =
   | { kind: "year"; year: number; afterGap: boolean }
   | { kind: "chapter"; name: string }
-  | { kind: "event"; event: TimelineEvent; side: "left" | "right" };
+  | {
+      kind: "event";
+      event: TimelineEvent;
+      /** Where the card sits. */
+      side: Side;
+      /** Where the line swings out to: the date's side, away from the card. */
+      swing: Side;
+      /** Which of TILTS the card leans by. */
+      tilt: number;
+    };
+
+/**
+ * How far each card leans, in degrees, in turn. Never more than 0.7 either
+ * way, and never the same twice in a row. The page's styles hold one class
+ * for each, in the same order.
+ */
+export const TILTS = [-0.7, 0.45, -0.3, 0.6, -0.55, 0.35, -0.45, 0.7] as const;
 
 export const postPath = (slug: string) => `/posts/${slug}`;
 
@@ -127,6 +145,7 @@ export function rowsOf(events: TimelineEvent[]): Row[] {
   let year: number | undefined;
   let chapter: string | undefined;
   for (const [at, event] of events.entries()) {
+    const side: Side = at % 2 === 0 ? "left" : "right";
     const thisYear = yearOf(event);
     if (thisYear !== year) {
       rows.push({
@@ -140,10 +159,43 @@ export function rowsOf(events: TimelineEvent[]): Row[] {
       rows.push({ kind: "chapter", name: event.chapter });
     }
     chapter = event.chapter;
-    rows.push({ kind: "event", event, side: at % 2 === 0 ? "left" : "right" });
+    rows.push({
+      kind: "event",
+      event,
+      side,
+      swing: side === "left" ? "right" : "left",
+      tilt: at % TILTS.length,
+    });
   }
   return rows;
 }
+
+// Each row draws its own piece of the line in a box 160 wide and 100 tall,
+// which the page stretches to the row. Every piece starts and ends at the
+// middle, going straight down, so the pieces join into one line however
+// many rows there are and however tall each is.
+const MIDDLE = 80;
+const BOX_WIDTH = 160;
+const SWING_TO: Record<Side, number> = { left: 28, right: 132 };
+
+/** The piece of the line for one row, as an SVG path in its 160 by 100 box. */
+export function linePath(row: Row): string {
+  if (row.kind === "event") {
+    const x = String(SWING_TO[row.swing]);
+    // Out from the middle to the swing at half height, and back. Each
+    // control point shares its x with the point it leaves or meets, so
+    // the line runs straight down at the top, the swing, and the bottom.
+    return `M${String(MIDDLE)} 0 C${String(MIDDLE)} 25 ${x} 25 ${x} 50 S${String(MIDDLE)} 75 ${String(MIDDLE)} 100`;
+  }
+  if (row.kind === "year" && row.afterGap) {
+    // A break for the skipped years, with two short strokes across it.
+    return "M80 0 V34 M80 54 V100 M70 38 L90 30 M70 58 L90 50";
+  }
+  return `M${String(MIDDLE)} 0 V100`;
+}
+
+/** Where an event's dot sits across its box, as a share of the width. */
+export const dotAt = (swing: Side): number => SWING_TO[swing] / BOX_WIDTH;
 
 /** Each year that holds an event, once, oldest first. */
 export function yearsOf(events: TimelineEvent[]): number[] {
